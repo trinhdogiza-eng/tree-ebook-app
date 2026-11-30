@@ -44,9 +44,11 @@ code { font-size: .9em; background: var(--line); padding: 1px 5px; border-radius
 /* iPhone bị hụt (html.ios-gap, do app.js gắn khi đo được khoảng hụt): iOS cắt MỌI lớp "position: fixed" tại đáy sai
    (873 thay vì 932) nhưng vẫn vẽ nội dung thường xuống tận đáy → đặt màn hình app như nội dung trang thường, cao đủ
    màn hình thật, và khoá cuộn trang. */
-html.ios-gap { height: calc(100% + var(--ios-gap, 0px)); overflow: hidden; }
+html.ios-gap { height: var(--app-h, calc(100% + var(--ios-gap, 0px))); overflow: hidden; }
 html.ios-gap body { height: 100%; position: relative; overflow: hidden; overscroll-behavior: none; }
 html.ios-gap #library.view.active, html.ios-gap #reader.view.active { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
+/* Dock bám theo khung app (cao đủ màn hình thật) thay vì vùng hiển thị iOS có thể báo hụt */
+html.ios-gap #library .dock { position: absolute; }
 
 /* ---------- Nút ---------- */
 .btn {

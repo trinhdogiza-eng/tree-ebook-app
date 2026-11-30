@@ -12,8 +12,8 @@ import {
 } from './read-aloud.js';
 
 /* global ePub */
-const APP_VERSION = '2.26';
-const APP_BUILD = 79; // phải trùng số trong CACHE của sw.js ('epub-reader-v79') — tăng mỗi lần phát hành
+const APP_VERSION = '2.27';
+const APP_BUILD = 80; // phải trùng số trong CACHE của sw.js ('epub-reader-v80') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
 // hụt đúng bằng thanh trạng thái so với màn hình thật → đo khoảng hụt và để CSS kéo đáy màn hình app xuống bù.
@@ -23,19 +23,26 @@ let iosGap = -1;
 let iosGapOrient = '';
 let iosGapChanges = 0;
 function fixIosGap(force = false) {
-  let gap = 0;
+  let gap = 0, appH = 0;
   const portrait = window.innerHeight >= window.innerWidth;
   const orient = portrait ? 'p' : 'l';
   if (navigator.standalone === true) {
     const ae = document.activeElement;
     if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && iosGap >= 0) return; // bàn phím đang mở
     const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
-    gap = Math.round(full - window.innerHeight);
-    if (gap > 90) { if (iosGap >= 0) return; gap = 0; } // chênh quá nhiều = bàn phím, không phải lỗi này
-    gap = Math.max(0, gap);
-    // Đã đo được khoảng hụt → GIỮ CỐ ĐỊNH cho tới khi xoay máy (tránh bật/tắt liên tục làm đáy màn hình nhảy)
-    if (!force && iosGap > 0 && orient === iosGapOrient) return;
+    const fullW = portrait ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+    // Chỉ khi app chiếm trọn màn hình (không phải iPad chia đôi màn hình)
+    if (Math.abs(window.innerWidth - fullW) <= 2) {
+      gap = Math.max(0, Math.round(full - window.innerHeight));
+      appH = full;
+      // 2.27: thỉnh thoảng iOS báo vùng hiển thị hụt cả ~120pt (vd. sau khi mở một trang web khác rồi quay lại)
+      // → không còn bỏ qua chênh lệch lớn; chiều cao app lấy thẳng theo màn hình thật (--app-h) nên
+      // con số innerHeight sai không làm co app nữa. Đã bật chế độ bù thì giữ tới khi xoay máy.
+      if (!force && iosGap > 0 && orient === iosGapOrient) gap = Math.max(gap, iosGap);
+    }
   }
+  if (appH) document.documentElement.style.setProperty('--app-h', `${appH}px`);
+  else document.documentElement.style.removeProperty('--app-h');
   iosGapOrient = orient;
   if (gap === iosGap) return;
   iosGap = gap;
