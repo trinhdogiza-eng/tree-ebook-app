@@ -72,6 +72,14 @@ html.ios-gap #library.view.active, html.ios-gap #reader.view.active { position: 
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface); cursor: pointer;
   max-width: 200px; overflow: hidden; text-overflow: ellipsis;
 }
+.news-chip { color: var(--text); text-decoration: none; font-weight: 600; justify-content: center; }
+/* Máy tính: ô tài khoản + Tin tức nằm giữa thanh trên cùng, to hơn cho dễ thấy */
+@media (min-width: 601px) {
+  #library .topbar { display: grid; grid-template-columns: 1fr auto 1fr; }
+  #library .topbar .actions { grid-column: 2; }
+  #library .actions .chip { padding: 10px 20px; font-size: 16px; max-width: 320px; }
+  #library .actions .news-chip { min-width: 150px; }
+}
 #accountLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: #aaa; flex: none; }
 .dot.on { background: #3a9d5d; }
@@ -113,7 +121,12 @@ body.has-sysbar #viewer { top: calc(28px + 24px + var(--safe-top)); }
 @media (max-width: 600px) {
   #library .topbar { gap: 10px; }
   #library .actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  #library .actions .chip { grid-column: 1 / -1; max-width: none; justify-content: center; }
+  #library .actions .chip { min-width: 0; max-width: none; justify-content: center; }
+  #library #btnAccount { padding: 8px 8px; gap: 5px; font-size: 12.5px; letter-spacing: -.01em; }
+  #library .news-chip { font-size: 15px; }
+}
+@media (max-width: 370px) {
+  #library #btnAccount { font-size: 11px; padding: 8px 6px; }
   #library .actions .btn { width: 100%; min-width: 0; padding: 10px 10px; }
   #library .actions .btn > span { overflow: hidden; text-overflow: ellipsis; }
   #btnCloud[hidden] + label.btn { grid-column: 1 / -1; }

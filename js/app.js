@@ -12,8 +12,8 @@ import {
 } from './read-aloud.js';
 
 /* global ePub */
-const APP_VERSION = '2.25';
-const APP_BUILD = 78; // phải trùng số trong CACHE của sw.js ('epub-reader-v78') — tăng mỗi lần phát hành
+const APP_VERSION = '2.26';
+const APP_BUILD = 79; // phải trùng số trong CACHE của sw.js ('epub-reader-v79') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
 // hụt đúng bằng thanh trạng thái so với màn hình thật → đo khoảng hụt và để CSS kéo đáy màn hình app xuống bù.
