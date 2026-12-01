@@ -1,0 +1,36 @@
+# Chạy kiểm thử tự động cho mỗi PR và mỗi lần cập nhật main.
+# Thêm luật bảo vệ nhánh main (Settings → Branches) yêu cầu job "kiem-thu" xanh trước khi merge.
+name: Kiểm thử
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kiem-thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --trace off
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: bao-cao-kiem-thu
+          path: tests/playwright-report
+          retention-days: 7
