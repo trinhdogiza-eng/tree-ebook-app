@@ -1,5 +1,5 @@
 # Mỗi giờ đăng các bài đã duyệt (đã nằm trong facebook/bai-dang/ trên main) đến giờ lên Page Facebook.
-# Cần 2 secret: FB_PAGE_ID và FB_PAGE_TOKEN (Settings → Secrets and variables → Actions).
+# Cần secret FB_PAGE_TOKEN (mã Page Tree Ebook); FB_PAGE_ID mặc định là Page Tree Ebook (Settings → Secrets and variables → Actions).
 name: Đăng Facebook
 
 on:
@@ -27,7 +27,7 @@ jobs:
           node-version: 22
       - name: Đăng bài đến giờ
         env:
-          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID || '104643061023497' }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
         run: |
           if [ -z "$FB_PAGE_ID" ] || [ -z "$FB_PAGE_TOKEN" ]; then

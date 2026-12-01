@@ -33,9 +33,8 @@ App để ở chế độ phát triển (Development) là đủ, vì chỉ đăn
 
 ### Bước 3: Cất mã vào GitHub (an toàn, không ai đọc lại được)
 1. Mở https://github.com/trinhdogiza-eng/tree-ebook-app/settings/secrets/actions
-2. Bấm **New repository secret**:
-   - Tên `FB_PAGE_ID`, giá trị là `id` ở bước 2.6.
-   - Tên `FB_PAGE_TOKEN`, giá trị là `access_token` ở bước 2.6.
+2. Bấm **New repository secret**: tên `FB_PAGE_TOKEN`, giá trị là `access_token` ở bước 2.6.
+   Mã Page Tree Ebook (104643061023497) đã có sẵn trong lịch chạy; chỉ khi đổi sang Page khác mới cần thêm secret `FB_PAGE_ID`.
 3. Thử ngay: vào tab **Actions → Đăng Facebook → Run workflow**. Nếu chạy xanh là xong.
 
 ## Tự viết hoặc sửa một bài

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 const THU_MUC = dirname(fileURLToPath(import.meta.url));
 const CHO_DANG = join(THU_MUC, 'bai-dang');
 const DA_DANG = join(THU_MUC, 'da-dang');
-const GRAPH = `https://graph.facebook.com/${process.env.FB_GRAPH_VERSION || 'v23.0'}`;
+const GRAPH = `https://graph.facebook.com/${process.env.FB_GRAPH_VERSION || 'v27.0'}`;
 const CHAY_THU = process.argv.includes('--thu');
 
 // Đọc một bài: phần đầu giữa hai dòng "---" là thông tin, phần sau là nội dung.
