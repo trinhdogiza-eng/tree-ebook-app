@@ -5,6 +5,7 @@ import { kindleToEpub, isKindleBuffer, kindleHeadState, KINDLE_EXT, KINDLE_MIME 
 import { pickBooks, pickerReady, libraryUrl } from './picker.js';
 import { cloudConfig } from './cloud-config.js';
 import { LIBRARY_CATEGORIES } from './library-categories.js';
+import { initTelemetry, logError, track, errorReport, errorLog, clearErrorLog } from './telemetry.js';
 import {
   Speaker, CloudSpeaker, ttsSupported, voices, isVietnamese, pickVoice, unlockSpeech, splitSentences,
   googleVoices, GOOGLE_DEFAULT_VOICE, AiSpeaker, AI_VOICES, AI_DEFAULT_VOICE, aiDownload, aiVoiceStored,
@@ -12,9 +13,10 @@ import {
 } from './read-aloud.js';
 
 /* global ePub */
-const APP_VERSION = '2.27';
-const APP_BUILD = 80; // phải trùng số trong CACHE của sw.js ('epub-reader-v80') — tăng mỗi lần phát hành
+const APP_VERSION = '2.28';
+const APP_BUILD = 81; // phải trùng số trong CACHE của sw.js ('epub-reader-v81') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
+initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
 // hụt đúng bằng thanh trạng thái so với màn hình thật → đo khoảng hụt và để CSS kéo đáy màn hình app xuống bù.
 // Lúc vừa mở, iOS có thể báo ĐỦ chiều cao rồi một lúc sau mới đổi sang chiều cao hụt → đo lại nhiều lần
@@ -1023,6 +1025,7 @@ async function importFiles(files) {
       if (isNew) added++; else toast(`“${file.name}” đã có trong thư viện`);
     } catch (e) {
       console.error(e);
+      logError(e, 'import');
       toast(`Không đọc được “${file.name}”: ${e.message || e}`);
     }
   }
@@ -1066,6 +1069,7 @@ async function openBook(id) {
   lastBook.remember(id);
   Object.assign(R, { id, meta, cfi: null, percent: local?.percent || 0, toc: [], flatToc: [] });
   R.kind = meta.format === 'pdf' ? 'pdf' : 'epub';
+  track(`mo-sach/${R.kind}`);
   showView('reader');
   $('reader').classList.remove('immersive');
   $('reader').classList.toggle('is-pdf', R.kind === 'pdf');
@@ -1240,6 +1244,7 @@ async function openPdfReader(data, startCfi) {
     doc = await openPdf(data);
   } catch (e) {
     console.error(e);
+    logError(e, 'open-pdf');
     toast(`Không mở được PDF: ${e.message || e}`);
     lastBook.forget(R.id);
     closeBook();
@@ -1338,6 +1343,7 @@ async function createRendition(cfi) {
     await rendition.display(cfi || undefined);
   } catch (e) {
     console.warn('Vị trí không hợp lệ, mở từ đầu', e);
+    logError(e, 'display-cfi');
     await rendition.display();
   }
   // Nạp sẵn chương kế ngay khi mở (epub.js chỉ tự kiểm tra khi có cuộn trang)
@@ -1686,6 +1692,7 @@ function flushPush() {
   sync.push(p.id, p.data).then(updateSyncText).catch((e) => {
     if (e.code === 'need-auth') { updateSyncText(); return; }
     console.warn('Đồng bộ lỗi', e);
+    logError(e, 'sync-push');
     $('syncText').textContent = navigator.onLine ? 'Lỗi đồng bộ — sẽ thử lại' : 'Ngoại tuyến — sẽ đồng bộ sau';
   });
 }
@@ -2778,6 +2785,14 @@ for (const dlg of document.querySelectorAll('dialog')) {
 $('btnToc').onclick = () => { $('settingsPanel').hidden = true; $('tocPanel').hidden = !$('tocPanel').hidden; document.querySelector('#tocList a.current')?.scrollIntoView({ block: 'center' }); };
 $('btnSettings').onclick = () => { $('tocPanel').hidden = true; $('settingsPanel').hidden = !$('settingsPanel').hidden; fillVoices(); showScreenInfo(); showStorageInfo(); showKindleInfo(); };
 $('btnStats').onclick = openStats;
+// Nhật ký lỗi: sao chép để gửi cho tác giả khi app gặp sự cố
+function updateErrBtn() { const n = errorLog().length; $('btnErrLog').textContent = n ? `🐞 Nhật ký lỗi (${n}) · sao chép` : '🐞 Nhật ký lỗi: chưa có lỗi'; }
+$('btnErrLog').onclick = async () => {
+  const text = errorReport();
+  try { await navigator.clipboard.writeText(text); toast('Đã sao chép nhật ký lỗi. Dán vào tin nhắn gửi tác giả nhé.', 'Xoá nhật ký', () => { clearErrorLog(); updateErrBtn(); }, 8000); }
+  catch { prompt('Sao chép nội dung dưới đây:', text); }
+};
+$('btnSettings').addEventListener('click', updateErrBtn);
 $('statsClose').onclick = () => $('statsDialog').close();
 $('justifyMode').onchange = (e) => changeSetting({ justify: e.target.value === 'on' });
 /* ----- Android toàn màn hình: thanh trạng thái của máy bị ẩn → app tự hiện đồng hồ + % pin ở mép trên ----- */

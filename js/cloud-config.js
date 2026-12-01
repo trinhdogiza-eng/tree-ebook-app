@@ -29,4 +29,10 @@ export const cloudConfig = {
   extraLibraries: [
     { id: '1BL3RMDMUHNiU2-r5ylGk79brBe2_gkek', name: 'Tree Ebook 2' }, // "Ebook sách" ở thư mục gốc Drive, thêm 25/11/2026
   ],
+
+  // Gửi lỗi của app về Sentry (sentry.io, gói miễn phí). Để trống = chỉ lưu lỗi trên máy người dùng.
+  // Lấy ở Sentry → Project → Settings → Client Keys (DSN), dạng https://<khoá>@o123.ingest.sentry.io/456
+  sentryDsn: 'https://7b8301675b3eb594cb019be87b81b49d@o4512524320964608.ingest.us.sentry.io/4512524326338560',
+  // Đếm lượt dùng ẩn danh bằng GoatCounter (goatcounter.com, miễn phí, không cookie). Điền mã trang, vd 'tree-ebook'.
+  goatcounterCode: 'tree-ebook',
 };
