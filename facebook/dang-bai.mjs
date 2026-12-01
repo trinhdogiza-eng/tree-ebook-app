@@ -34,7 +34,8 @@ export function docBai(vanBan) {
 }
 
 async function dangLenPage({ noiDung, lienKet }) {
-  const { FB_PAGE_ID, FB_PAGE_TOKEN } = process.env;
+  const FB_PAGE_ID = (process.env.FB_PAGE_ID || '').trim();
+  const FB_PAGE_TOKEN = (process.env.FB_PAGE_TOKEN || '').trim();
   if (!FB_PAGE_ID || !FB_PAGE_TOKEN) throw new Error('chưa đặt FB_PAGE_ID và FB_PAGE_TOKEN');
   const body = new URLSearchParams({ message: noiDung, access_token: FB_PAGE_TOKEN });
   if (lienKet) body.set('link', lienKet);
