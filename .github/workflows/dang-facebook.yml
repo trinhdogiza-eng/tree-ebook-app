@@ -1,0 +1,45 @@
+# Mỗi giờ đăng các bài đã duyệt (đã nằm trong facebook/bai-dang/ trên main) đến giờ lên Page Facebook.
+# Cần secret FB_PAGE_TOKEN (mã Page Tree Ebook); FB_PAGE_ID mặc định là Page Tree Ebook (Settings → Secrets and variables → Actions).
+name: Đăng Facebook
+
+on:
+  schedule:
+    - cron: '5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dang-facebook
+  cancel-in-progress: false
+
+jobs:
+  dang-bai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Đăng bài đến giờ
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID || '104643061023497' }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: |
+          if [ -z "$FB_PAGE_ID" ] || [ -z "$FB_PAGE_TOKEN" ]; then
+            echo "Chưa đặt FB_PAGE_ID / FB_PAGE_TOKEN, chỉ chạy thử."
+            node facebook/dang-bai.mjs --thu
+          else
+            node facebook/dang-bai.mjs
+          fi
+      - name: Lưu bài đã đăng
+        if: always()
+        run: |
+          git config user.name "tree-ebook-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add facebook
+          git diff --cached --quiet || (git commit -m "Facebook: chuyển bài đã đăng sang da-dang" && git push)
