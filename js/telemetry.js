@@ -28,7 +28,7 @@ function parseDsn(s) {
 }
 
 function sendSentry(entry) {
-  if (!dsn || !navigator.onLine) return;
+  if (!dsn || !navigator.onLine || location.hostname === 'localhost') return; // máy thử nghiệm: không gửi
   const sig = `${entry.msg}|${entry.src}`;
   if (sentOnce.has(sig) || sentOnce.size > 20) return; // mỗi lỗi chỉ gửi 1 lần mỗi phiên, tối đa 20
   sentOnce.add(sig);
