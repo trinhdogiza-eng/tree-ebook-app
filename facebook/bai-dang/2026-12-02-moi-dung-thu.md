@@ -14,4 +14,4 @@ Trước khi giới thiệu rộng, mình cần 20 bạn dùng thử 1 tuần v�
 Lưu ý nhỏ: lần đầu nghe giọng AI, app tải khoảng 63 MB, bạn bật Wi‑Fi giúp mình nhé.
 App chỉ là trình đọc, không cung cấp sách. Bạn dùng sách mình đã mua, sách tác giả tặng hoặc sách miễn phí hợp pháp.
 
-Bạn nào tham gia được thì cứ bấm link làm luôn, không cần đăng ký trước nhé. Cảm ơn mọi người rất nhiều! 🌱
+Bạn nào tham gia được thì cứ bấm link mở app và điền phiếu luôn, không cần đăng ký trước. Cảm ơn mọi người rất nhiều! 🌱
