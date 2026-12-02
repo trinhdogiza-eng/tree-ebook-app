@@ -1,4 +1,6 @@
 ---
+ma_bai_facebook: 104643061023497_1693852929201301
+da_dang_luc: 2026-12-02T14:00:41.003Z
 dang_luc: 2026-12-02 19:00
 lien_ket: https://app.dvt-treebook.com/?ref=fb-page-dungthu
 ---
