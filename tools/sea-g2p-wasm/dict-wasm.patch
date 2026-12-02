@@ -1,0 +1,58 @@
+--- ../../src/sea-g2p/src/core/dict.rs	2026-12-02 16:10:04.949004109 +0000
++++ src/core/dict.rs	2026-12-02 16:12:22.046499899 +0000
+@@ -16,10 +16,18 @@
+ //!
+ //! The mmap is never modified; `scripts/seap.py` is the writer.
+ 
++#[cfg(not(target_arch = "wasm32"))]
+ use memmap2::Mmap;
++#[cfg(not(target_arch = "wasm32"))]
+ use std::fs::File;
+ use std::io;
+ 
++#[cfg(target_arch = "wasm32")]
++type Mmap = &'static [u8];
++/// wasm: the dictionary bytes are handed over once by the host (no filesystem).
++#[cfg(target_arch = "wasm32")]
++pub static WASM_DICT: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
++
+ /// Section kinds for version-2 language tables.
+ pub const SECTION_TH: u32 = 3;
+ /// Thai word frequencies (value is the count as a decimal string). Feeds the
+@@ -47,8 +55,10 @@
+ 
+ impl PhonemeDict {
+     pub fn new(path: &str) -> io::Result<Self> {
+-        let file = File::open(path)?;
+-        let mmap = unsafe { Mmap::map(&file)? };
++        #[cfg(not(target_arch = "wasm32"))]
++        let mmap = { let file = File::open(path)?; unsafe { Mmap::map(&file)? } };
++        #[cfg(target_arch = "wasm32")]
++        let mmap: Mmap = { let _ = path; *WASM_DICT.get().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "dict not set"))? };
+ 
+         if mmap.len() < 32 || &mmap[0..4] != b"SEAP" {
+             return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid dictionary format"));
+--- ../../src/sea-g2p/Cargo.toml	2026-12-02 16:10:04.595656948 +0000
++++ Cargo.toml	2026-12-02 16:12:22.046609792 +0000
+@@ -5,7 +5,7 @@
+ 
+ [lib]
+ name = "sea_g2p_rs"
+-crate-type = ["cdylib", "rlib"]
++crate-type = ["rlib"]
+ 
+ [features]
+ # The Python wheel (what `maturin`/`uv build` produces) is the default.
+@@ -21,9 +21,11 @@
+ regex = "1.10"
+ fancy-regex = "0.13"
+ once_cell = "1.19"
+-memmap2 = "0.9"
+ rayon = "1.10"
+ unicode-normalization = "0.1"
+ 
++[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
++memmap2 = "0.9"
++
+ [build-dependencies]
+ pyo3-build-config = { version = "0.23", optional = true }

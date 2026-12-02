@@ -1,3 +1,4 @@
 tests/node_modules/
 tests/test-results/
 tests/playwright-report/
+tools/sea-g2p-wasm/target/

@@ -1,0 +1,12 @@
+[package]
+name = "sea-g2p-wasm"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+sea-g2p-rs = { path = "../sea-g2p", default-features = false }
+wasm-bindgen = "=0.2.100"
+[profile.release]
+opt-level = "s"
+lto = true
