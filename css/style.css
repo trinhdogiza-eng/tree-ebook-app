@@ -294,6 +294,8 @@ body.has-sysbar #viewer { top: calc(28px + 24px + var(--safe-top)); }
 #tocList a.current { color: var(--accent); font-weight: 600; }
 .setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .setting select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); max-width: 60%; }
+.vn-pick { display: flex; gap: 8px; align-items: center; max-width: 64%; }
+.vn-pick select { max-width: none; min-width: 0; flex: 1; }
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper button { width: 44px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
 .stepper span { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }

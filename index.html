@@ -212,7 +212,22 @@
           <option value="auto">Tự động (Google nếu có khoá)</option>
           <option value="google">Giọng Google</option>
           <option value="device">Giọng của máy</option>
+          <option value="vieneu">Giọng VieNeu (AI tiếng Việt, chạy trong máy)</option>
         </select>
+      </div>
+      <div class="setting vn-only" hidden>
+        <span>Tự nhận theo ngôn ngữ sách<br><small class="hint">Sách tiếng Việt đọc bằng VieNeu, ngôn ngữ khác bằng giọng hệ thống</small></span>
+        <select id="vnAutoSel">
+          <option value="1">Bật</option>
+          <option value="0">Tắt (luôn dùng VieNeu)</option>
+        </select>
+      </div>
+      <div class="setting vn-only" hidden>
+        <span>Giọng VieNeu<br><small class="hint" id="vnState">Chưa tải (230 MB)</small></span>
+        <div class="vn-pick">
+          <select id="vnVoiceSel"></select>
+          <button type="button" id="vnPreview" class="btn small" aria-label="Nghe thử giọng">▶</button>
+        </div>
       </div>
       <div class="setting" id="ttsRow">
         <span>Giọng đọc</span>

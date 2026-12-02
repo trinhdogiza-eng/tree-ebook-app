@@ -12,10 +12,13 @@ import {
   aiWarmup, stream, aiPrefetch, aiPrefetchStop, aiCacheInfo, aiCacheClear, aiStats,
 } from './read-aloud.js';
 import { typesetDocument, plainText } from './typeset.js';
+import {
+  VieNeuSpeaker, vieneuLoad, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
+} from './vieneu.js';
 
 /* global ePub */
-const APP_VERSION = '2.32';
-const APP_BUILD = 85; // phải trùng số trong CACHE của sw.js ('epub-reader-v85') — tăng mỗi lần phát hành
+const APP_VERSION = '2.33';
+const APP_BUILD = 86; // phải trùng số trong CACHE của sw.js ('epub-reader-v86') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -92,7 +95,7 @@ if (!deviceId) { deviceId = Math.random().toString(36).slice(2) + Date.now().toS
 let deviceName = lsGet('deviceName', guessDeviceName());
 
 const settings = Object.assign(
-  { fontSize: 100, lineHeight: 1.5, fontFamily: 'Literata, Georgia, serif', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, paraStyle: 'book', pageAnim3d: 1 },
+  { fontSize: 100, lineHeight: 1.5, fontFamily: 'Literata, Georgia, serif', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', vnVoice: '', vnAutoLang: true, bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, paraStyle: 'book', pageAnim3d: 1 },
   lsGet('settings', {}),
 );
 const saveSettings = () => lsSet('settings', settings);
@@ -2546,7 +2549,12 @@ let ttsRestartAfterRender = false;
 // Hai bộ đọc: giọng có sẵn của máy (Web Speech) và giọng Google Cloud (phát như tệp âm thanh → đọc được
 // khi khoá màn hình). Khoá Google được lưu trong progress.json trên Drive (dùng chung mọi máy), không nằm trong mã.
 const gKey = () => sync.getPref('gTtsKey') || lsGet('gTtsKey', '');
-const useGoogle = () => settings.ttsEngine === 'google' || (settings.ttsEngine !== 'device' && !!gKey());
+// Giọng VieNeu (AI tiếng Việt chạy trong máy): sách không phải tiếng Việt thì (nếu bật "tự nhận") đọc bằng giọng hệ thống
+const bookLang = () => (R.book?.package?.metadata?.language || '').toLowerCase();
+const bookIsVi = () => R.kind === 'pdf' || !bookLang() || /^vi\b/.test(bookLang());
+const useVieNeu = () => settings.ttsEngine === 'vieneu' && (settings.vnAutoLang === false || bookIsVi());
+const useGoogle = () => !useVieNeu() && (settings.ttsEngine === 'google'
+  || (settings.ttsEngine !== 'device' && settings.ttsEngine !== 'vieneu' && !!gKey()));
 const speakerOpts = {
   getRate: () => settings.ttsRate,
   getVoiceURI: () => settings.ttsVoice,
@@ -2563,7 +2571,41 @@ const speakerOpts = {
 const deviceSpeaker = ttsSupported ? new Speaker(speakerOpts) : null;
 const googleSpeaker = new CloudSpeaker(speakerOpts);
 const aiSpeaker = new AiSpeaker({ ...speakerOpts, getAiVoice: () => settings.bgVoice || AI_DEFAULT_VOICE });
+const vnSpeaker = new VieNeuSpeaker({
+  ...speakerOpts,
+  getVieNeuVoice: () => settings.vnVoice || VIENEU_DEFAULT_VOICE,
+  onError: (msg) => toast(`Giọng VieNeu: ${msg}`, null, null, 6000),
+});
 let speaker = useGoogle() ? googleSpeaker : deviceSpeaker;
+
+// Tải (lần đầu) & khởi động giọng VieNeu. Trong lúc tải, sách được đọc bằng giọng của máy rồi tự chuyển sang VieNeu.
+let vnLoading = null;
+function prepareVieNeu() {
+  if (vnLoading) return vnLoading;
+  let last = -1;
+  const t0 = Date.now();
+  vnLoading = vieneuStored().then((stored) => {
+    if (!stored) toast(`Đang tải giọng VieNeu (${VIENEU_SIZE}, chỉ tải 1 lần)…`, null, null, 4000);
+    return vieneuLoad((loaded, total) => {
+      const pct = total ? Math.floor((loaded / total) * 100) : 0;
+      if (!stored && pct >= last + 10) { last = pct; toast(`Đang tải giọng VieNeu… ${pct}%`, null, null, 3000); }
+      showVnState(stored ? 'Đang khởi động…' : `Đang tải… ${pct}%`);
+    });
+  }).then(() => {
+    showVnState('Đã tải ✓');
+    if (Date.now() - t0 > 8000) toast('Giọng VieNeu đã sẵn sàng', null, null, 3000);
+    // Đang đọc tạm bằng giọng khác → chuyển sang VieNeu, đọc tiếp đúng câu đang đọc
+    if (useVieNeu() && speaker !== vnSpeaker && speaker?.state !== 'idle' && speaker !== googleSpeaker) handoff(speaker, vnSpeaker);
+  }).catch((e) => {
+    vnLoading = null;
+    showVnState('Chưa tải');
+    toast(`Không tải được giọng VieNeu: ${e.message || e}`, null, null, 7000);
+    throw e;
+  });
+  return vnLoading;
+}
+if (location.hostname === 'localhost') window.__vn = { speaker: vnSpeaker, stats: () => ({ ...vieneuStats }), cur: () => speaker };
+function showVnState(text) { const el = $('vnState'); if (el) el.textContent = text; }
 if (location.hostname === 'localhost') Object.assign(window, { __dev: deviceSpeaker, __ai: aiSpeaker, __cur: () => speaker, __flash: (c) => flashLine(c) });
 
 /* ----- Khi khoá màn hình / chuyển app: chuyển sang giọng AI trong máy; mở lại: về giọng của máy ----- */
@@ -2861,6 +2903,11 @@ function ttsStart() {
   stream.ensure(); // mở luồng âm thanh ngay trong lúc bấm nút (trình duyệt chỉ cho phép khi có thao tác chạm)
   let next = useGoogle() ? googleSpeaker : deviceSpeaker;
   if (!useGoogle() && aiAlways() && aiStored[settings.bgVoice]) next = aiSpeaker; // giọng AI suốt
+  if (useVieNeu()) {
+    // Đã có model trong máy → đọc ngay bằng VieNeu; chưa có → đọc tạm bằng giọng khác trong lúc tải
+    if (vieneuReady() || vnStoredFlag) next = vnSpeaker;
+    prepareVieNeu().catch(() => {});
+  }
   if (!next) { toast('Trình duyệt này không hỗ trợ đọc to'); return; }
   if (speaker && speaker !== next) speaker.stop(true);
   speaker = next;
@@ -2872,8 +2919,10 @@ function ttsStart() {
     toast('Máy này chưa có giọng tiếng Việt — giọng mặc định có thể đọc sai. Chọn giọng ở Aa → Giọng đọc.', null, null, 7000);
   }
   speaker.start(R.kind === 'pdf' ? pdfProvider() : epubProvider());
-  if (speaker === deviceSpeaker || speaker === aiSpeaker) prepareBackgroundVoice();
+  if ((speaker === deviceSpeaker || speaker === aiSpeaker) && !useVieNeu()) prepareBackgroundVoice();
 }
+let vnStoredFlag = false;
+vieneuStored().then((ok) => { vnStoredFlag = ok; }).catch(() => {});
 function ttsUI(state, ev) {
   if (state !== 'playing') aiPrefetchStop();
   $('ttsBar').hidden = state === 'idle';
@@ -2912,6 +2961,7 @@ async function fillVoices() {
   $('gKeyState').textContent = key ? 'Đã lưu ✓' : 'Chưa có';
   $('gKeyBtn').textContent = key ? 'Đổi' : 'Nhập khoá';
   $('ttsEngineSel').value = settings.ttsEngine || 'auto';
+  fillVieNeu();
   $('bgVoiceSel').value = settings.bgVoice || 'off';
   $('openVoiceSel').value = settings.openVoice || 'device';
   $('ttsRateSel').value = String(settings.ttsRate);
@@ -2963,6 +3013,7 @@ $('bgVoiceSel').onchange = (e) => {
 $('ttsEngineSel').onchange = (e) => {
   settings.ttsEngine = e.target.value;
   saveSettings();
+  if (settings.ttsEngine === 'vieneu') prepareVieNeu().catch(() => {});
   const wasPlaying = speaker && speaker.state !== 'idle';
   if (wasPlaying) { speaker.stop(true); ttsStart(); }
   fillVoices();
@@ -2979,6 +3030,42 @@ $('gKeyBtn').onclick = async () => {
   catch { toast('Đã lưu khoá trên máy này (chưa đồng bộ được lên Drive — hãy đăng nhập Google Drive)', null, null, 6000); }
   if (settings.ttsEngine === 'device') { settings.ttsEngine = 'auto'; saveSettings(); }
   fillVoices();
+};
+// ----- Giọng VieNeu: chọn giọng, nghe thử, tự nhận ngôn ngữ sách -----
+const VN_STYLE = { tu_nhien: 'tự nhiên', tin_tuc: 'tin tức', doc_truyen: 'kể chuyện' };
+async function fillVieNeu() {
+  const on = settings.ttsEngine === 'vieneu';
+  document.querySelectorAll('.vn-only').forEach((el) => { el.hidden = !on; });
+  if (!on) return;
+  $('vnAutoSel').value = settings.vnAutoLang === false ? '0' : '1';
+  const sel = $('vnVoiceSel');
+  if (!sel.options.length) {
+    const list = await vieneuVoices();
+    sel.innerHTML = list.map((v) => `<option value="${esc(v.id)}">${v.featured ? '★ ' : ''}${esc(v.id)} · ${esc(v.description.replace(/^(Nam|Nữ) · (\S+) · .*$/, '$1 · $2'))} · ${esc(VN_STYLE[v.style] || '')}</option>`).join('');
+  }
+  sel.value = settings.vnVoice || VIENEU_DEFAULT_VOICE;
+  if (vnLoading == null) showVnState(vieneuReady() ? 'Đã tải ✓' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
+}
+$('vnVoiceSel').onchange = (e) => {
+  settings.vnVoice = e.target.value;
+  saveSettings();
+  if (speaker === vnSpeaker && speaker.state !== 'idle') speaker.refresh();
+};
+$('vnAutoSel').onchange = (e) => {
+  settings.vnAutoLang = e.target.value === '1';
+  saveSettings();
+  if (speaker && speaker.state !== 'idle') { speaker.stop(true); ttsStart(); }
+};
+$('vnPreview').onclick = async () => {
+  const btn = $('vnPreview');
+  if (btn.disabled) return;
+  stream.ensure(); // mở âm thanh ngay trong lúc chạm (iPhone)
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    await prepareVieNeu();
+    await vieneuPreview($('vnVoiceSel').value || VIENEU_DEFAULT_VOICE);
+  } catch (e) { if (e?.message !== 'cancelled') toast(`Không nghe thử được: ${e.message || e}`, null, null, 5000); }
+  finally { btn.disabled = false; btn.textContent = '▶'; }
 };
 $('ttsRateSel').onchange = (e) => {
   settings.ttsRate = Number(e.target.value) || 1.5;

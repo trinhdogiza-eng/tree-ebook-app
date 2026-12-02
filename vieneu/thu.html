@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Thử giọng VieNeu trên máy</title>
+<style>
+  :root { --bg:#f1e6cf; --card:#e8dcc0; --line:#d6c7a5; --ink:#2f2a22; --muted:#7a6e5a; --accent:#c49a57; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1d1a15; --card:#29251e; --line:#3b352b; --ink:#eee5d3; --muted:#a99c84; --accent:#d1a865; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, system-ui, sans-serif; padding: env(safe-area-inset-top) 16px 40px; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font: 700 28px/1.2 Georgia, serif; margin: 24px 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin: 12px 0; }
+  label { display:block; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+  select, textarea, button { font: inherit; color: inherit; }
+  select, textarea { width:100%; background: var(--bg); border:1px solid var(--line); border-radius: 10px; padding: 10px; }
+  textarea { min-height: 120px; resize: vertical; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 600; }
+  button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:disabled { opacity: .45; }
+  .row { display:flex; gap: 10px; flex-wrap: wrap; align-items:center; }
+  progress { width: 100%; height: 8px; accent-color: var(--accent); }
+  #status { font-size: 14px; color: var(--muted); margin-top: 6px; min-height: 1.4em; }
+  table { width:100%; border-collapse: collapse; font-size: 13px; }
+  td, th { padding: 5px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .big { font-size: 22px; font-weight: 700; }
+  .ok { color: #3f8a4b; } .bad { color: #b4533c; }
+  .muted { color: var(--muted); font-size: 13px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Thử giọng VieNeu</h1>
+  <p class="sub">Giọng đọc VieNeu-TTS v3 Turbo chạy ngay trên máy, không qua máy chủ. Lần đầu cần tải khoảng 230 MB, các lần sau dùng lại.</p>
+
+  <div class="card">
+    <div class="row"><button id="load">Tải model</button><span class="muted" id="loadinfo"></span></div>
+    <progress id="prog" max="1" value="0" hidden></progress>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <label for="voice">Giọng đọc</label>
+    <select id="voice"></select>
+  </div>
+
+  <div class="card">
+    <label for="text">Văn bản</label>
+    <textarea id="text">Chào bạn, đây là giọng đọc VieNeu chạy ngay trên điện thoại. Hôm nay là ngày 2/12/2026, trời Hà Nội se lạnh, rất hợp để đọc một cuốn sách hay. Bạn thấy giọng này có tự nhiên không?</textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="speak" disabled>▶ Đọc thử</button>
+      <button id="stop" class="secondary" disabled>■ Dừng</button>
+      <button id="save" class="secondary" disabled>Lưu WAV</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Tốc độ tạo giọng</label>
+    <div class="big" id="rtf">–</div>
+    <div class="muted" id="rtfnote">Số lần nhanh hơn thời gian thực. Trên 1× là đọc liền mạch, không phải chờ.</div>
+    <table id="log" style="margin-top:10px"><thead><tr><th>Câu</th><th>Âm thanh</th><th>Tạo mất</th><th>Tốc độ</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <p class="muted">Model: <a href="https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo">pnnbao-ump/VieNeu-TTS-v3-Turbo</a> (Apache-2.0), phát âm bằng <a href="https://github.com/pnnbao97/sea-g2p">sea-g2p</a>. Trang thử nghiệm của Tree Ebook.</p>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const worker = new Worker(new URL('./worker.js', location.href), { type: 'module' });
+let ctx = null, playAt = 0, chunks = [], sr = 48000, totals = { audio: 0, work: 0 };
+
+const fmtMB = (b) => (b / 1048576).toFixed(0) + ' MB';
+function setStatus(msg, cls = '') { $('status').textContent = msg; $('status').className = cls; }
+
+// danh sách giọng
+fetch('./voices.json').then((r) => r.json()).then((v) => {
+  const items = Object.entries(v.presets).sort((a, b) => (a[1].featured || 99) - (b[1].featured || 99));
+  for (const [name, p] of items) {
+    const o = document.createElement('option');
+    o.value = name; o.textContent = `${name} · ${p.description.replace(/^(\S+) · (\S+) · /, '$1 · $2 · ')}`;
+    if (name === v.default_voice) o.selected = true;
+    $('voice').append(o);
+  }
+});
+
+$('load').onclick = () => {
+  $('load').disabled = true; $('prog').hidden = false;
+  worker.postMessage({ type: 'load' });
+};
+
+function unlockAudio() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  ctx.resume();
+  // iPhone: phát 1 mẫu im lặng ngay trong lần chạm để mở khoá âm thanh
+  const b = ctx.createBuffer(1, 1, 48000); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+}
+
+$('speak').onclick = () => {
+  unlockAudio();
+  playAt = 0; chunks = []; totals = { audio: 0, work: 0 };
+  $('log').tBodies[0].innerHTML = ''; $('rtf').textContent = '…';
+  $('speak').disabled = true; $('stop').disabled = false; $('save').disabled = true;
+  setStatus('Đang tạo giọng…');
+  worker.postMessage({ type: 'speak', text: $('text').value, voice: $('voice').value });
+};
+$('stop').onclick = () => { worker.postMessage({ type: 'stop' }); try { ctx?.suspend(); } catch {} };
+
+$('save').onclick = () => {
+  const gap = Math.round(sr * 0.25);
+  const n = chunks.reduce((a, c) => a + c.length + gap, 0);
+  const pcm = new Int16Array(n); let o = 0;
+  for (const c of chunks) { for (let i = 0; i < c.length; i++) pcm[o++] = Math.max(-1, Math.min(1, c[i])) * 32767; o += gap; }
+  const head = new DataView(new ArrayBuffer(44));
+  const w = (p, s) => [...s].forEach((ch, i) => head.setUint8(p + i, ch.charCodeAt(0)));
+  w(0, 'RIFF'); head.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+  head.setUint32(24, sr, true); head.setUint32(28, sr * 2, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true);
+  w(36, 'data'); head.setUint32(40, n * 2, true);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([head, pcm], { type: 'audio/wav' }));
+  a.download = 'vieneu-thu.wav'; a.click();
+};
+
+worker.onmessage = ({ data: m }) => {
+  if (m.type === 'status') setStatus(m.msg);
+  else if (m.type === 'progress') {
+    $('prog').max = m.total || 1; $('prog').value = m.loaded;
+    $('loadinfo').textContent = `${fmtMB(m.loaded)} / ${fmtMB(m.total)}`;
+  } else if (m.type === 'ready') {
+    $('prog').hidden = true; $('speak').disabled = false;
+    $('loadinfo').textContent = `Sẵn sàng · tải ${m.downloadSec.toFixed(1)} s, khởi động ${m.initSec.toFixed(1)} s · ${m.threads} luồng`;
+    setStatus('Đã tải xong. Chọn giọng rồi bấm Đọc thử.', 'ok');
+  } else if (m.type === 'plan') {
+    setStatus(`Đang tạo giọng cho ${m.count} câu…`);
+  } else if (m.type === 'audio') {
+    sr = m.sampleRate; chunks.push(m.wav);
+    const sec = m.wav.length / m.sampleRate, work = (m.g2pMs + m.genMs + m.codecMs) / 1000;
+    totals.audio += sec; totals.work += work;
+    // phát nối tiếp
+    const buf = ctx.createBuffer(1, m.wav.length, m.sampleRate); buf.copyToChannel(m.wav, 0);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+    const now = ctx.currentTime; if (playAt < now) playAt = now + 0.05;
+    src.start(playAt); playAt += sec + 0.25;
+    const sp = sec / work;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${m.index + 1}. ${m.text.slice(0, 40)}${m.text.length > 40 ? '…' : ''}</td><td>${sec.toFixed(1)} s</td><td>${work.toFixed(1)} s</td><td class="${sp >= 1 ? 'ok' : 'bad'}">${sp.toFixed(2)}×</td>`;
+    tr.title = `phát âm ${m.g2pMs.toFixed(0)} ms · model ${m.genMs.toFixed(0)} ms (${m.frames} frame) · codec ${m.codecMs.toFixed(0)} ms\n${m.phonemes}`;
+    $('log').tBodies[0].append(tr);
+    const all = totals.audio / totals.work;
+    $('rtf').innerHTML = `<span class="${all >= 1 ? 'ok' : 'bad'}">${all.toFixed(2)}×</span>`;
+  } else if (m.type === 'done') {
+    $('speak').disabled = false; $('stop').disabled = true; $('save').disabled = !chunks.length;
+    setStatus(m.stopped ? 'Đã dừng.' : 'Xong.');
+  } else if (m.type === 'error') {
+    setStatus('Lỗi: ' + m.msg, 'bad'); $('load').disabled = false; $('speak').disabled = !$('loadinfo').textContent.startsWith('Sẵn');
+  } else if (m.type === 'log') console.log(m.msg);
+};
+</script>
+</body>
+</html>
