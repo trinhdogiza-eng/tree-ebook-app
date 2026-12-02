@@ -14,8 +14,8 @@ import {
 import { typesetDocument, plainText } from './typeset.js';
 
 /* global ePub */
-const APP_VERSION = '2.29';
-const APP_BUILD = 82; // phải trùng số trong CACHE của sw.js ('epub-reader-v82') — tăng mỗi lần phát hành
+const APP_VERSION = '2.30';
+const APP_BUILD = 83; // phải trùng số trong CACHE của sw.js ('epub-reader-v83') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -1472,7 +1472,9 @@ function injectStyle(contents) {
     try {
       lang = (doc.documentElement.getAttribute('lang') || doc.documentElement.getAttribute('xml:lang')
         || doc.body.getAttribute('lang') || R.book?.package?.metadata?.language || '').toLowerCase();
-      if (lang && !doc.documentElement.getAttribute('lang')) doc.documentElement.setAttribute('lang', lang);
+      // Nhiều sách tiếng Việt chuyển đổi ghi nhầm ngôn ngữ là "en" (hoặc không ghi) → nhận biết theo chữ có dấu
+      if (!/^vi/.test(lang) && looksVietnamese(doc)) lang = 'vi';
+      if (lang && doc.documentElement.getAttribute('lang') !== lang) doc.documentElement.setAttribute('lang', lang);
       const cw = contents.window;
       for (const el of doc.body.querySelectorAll('p, li, blockquote, div:not(:has(p, div))')) {
         if (el.dataset.tj) continue;
@@ -1487,7 +1489,8 @@ function injectStyle(contents) {
   style.textContent = `
     ${justify ? `[data-tj="1"] { text-align: justify !important; text-wrap: pretty; ${hyph} }` : ''}
     ${justify && useTypeset(lang) ? `[data-tj="1"] { text-wrap: wrap !important; hyphens: manual !important; -webkit-hyphens: manual !important; text-align-last: auto !important; word-spacing: ${WORD_TIGHT}em !important; }` : ''}
-    ${settings.paraStyle !== 'orig' && !fxl ? 'p[data-tj="1"] { text-indent: 1.5em !important; margin-top: 0 !important; margin-bottom: 0 !important; }' : ''}
+    ${settings.paraStyle !== 'orig' && !fxl ? `:root:root body p[data-tj="1"], :root:root body div[data-tj="1"]:not(.tree-deco-box) { text-indent: 1.5em !important; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+      :root:root body .tree-empty { display: none !important; }` : ''}
     html { font-size: ${settings.fontSize}% !important; background: ${t.bg} !important; touch-action: ${settings.flow === 'paginated' ? 'none' : 'pan-y'}; -webkit-tap-highlight-color: transparent; }
     body { font-size: ${bodyFs}px !important; background: ${t.bg} !important; color: ${t.fg} !important; -webkit-text-size-adjust: none; }
     p, li, blockquote, dd, dt, td, div { line-height: ${settings.lineHeight} !important; }
@@ -1542,20 +1545,27 @@ function injectStyle(contents) {
     html.tree-fxl { padding-top: ${fxlPad}px !important; }
     /* Chữ trang trí (dấu nguồn sách kiểu "DTV-EBOOK" cỡ khổng lồ, chữ cái đầu đoạn thả xuống): về cỡ chữ thường,
        nằm trong dòng → không vỡ chữ ("EBOO / K"), không để lại khoảng trống lớn đầu đoạn */
-    .tree-deco { font-size: 1em !important; line-height: inherit !important; float: none !important; letter-spacing: normal !important;
+    :root:root .tree-deco { -webkit-initial-letter: normal !important; initial-letter: normal !important; font-size: 1em !important; line-height: inherit !important; float: none !important; letter-spacing: normal !important;
       text-shadow: none !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important;
       width: auto !important; display: inline !important; vertical-align: baseline !important; }
-    div.tree-deco-box, p.tree-deco-box { font-size: 1em !important; letter-spacing: normal !important; text-shadow: none !important;
+    :root:root div.tree-deco-box, :root:root p.tree-deco-box { font-size: 1em !important; letter-spacing: normal !important; text-shadow: none !important;
       line-height: inherit !important; min-height: 0 !important; height: auto !important; padding: 0.3em 0 !important; border: 0 !important; }
     /* Dấu nguồn sách ("DTV-EBOOK"): nhỏ, nhạt, nằm gọn trong dòng như sách mẫu */
-    .tree-deco-small { font-size: 0.72em !important; opacity: .75; text-indent: 0 !important; }
-    p.tree-deco-small, div.tree-deco-small { text-align: left !important; }
-    ${settings.paraStyle !== 'orig' ? '*::first-letter { float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; text-shadow: none !important; }' : ''}
+    :root:root:root .tree-deco-small { font-size: 0.72em !important; opacity: .75; text-indent: 0 !important; }
+    :root:root:root p.tree-deco-small, :root:root:root div.tree-deco-small { text-align: left !important; margin: 0 !important; }
+    ${settings.paraStyle !== 'orig' ? ':root:root body *::first-letter { -webkit-initial-letter: normal !important; initial-letter: normal !important; color: inherit !important; float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; text-shadow: none !important; }' : ''}
     html.tree-fxl body img, html.tree-fxl body svg {
       width: 100% !important; height: auto !important; max-width: 100% !important; max-height: none !important; object-fit: contain;
     }
   `;
 }
+const VI_MARKS = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịĩọỏốồổỗộớờởỡợụủũứừửữựỳỵỷỹ]/gi;
+function looksVietnamese(doc) {
+  const t = (doc.body?.textContent || '').slice(0, 5000);
+  const letters = (t.match(/\p{L}/gu) || []).length;
+  return letters > 40 && (t.match(VI_MARKS) || []).length / letters > 0.03;
+}
+
 // Phông Literata đi kèm app (fonts/literata, giấy phép SIL OFL): chỉ phần chữ Latinh + tiếng Việt, 4 kiểu
 const LITERATA_CSS = ['normal', 'italic'].flatMap((st) => [400, 700].flatMap((w) => [
   ['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
@@ -1570,13 +1580,18 @@ function tameDecorations(doc, win) {
   doc.documentElement.dataset.deco = '1';
   try {
     const base = parseFloat(win.getComputedStyle(doc.body).fontSize) || 16;
+    // Đoạn trống chỉ để tạo khoảng cách (<p>&nbsp;</p>, <div><br/></div>) → kiểu "sách in" sẽ ẩn đi
+    for (const el of doc.body.querySelectorAll('p, div')) {
+      if (!el.textContent.replace(/[\s\u00a0\u200b\u3000]/g, '') && !el.querySelector('img, svg, image, hr, video, iframe, object, table')) el.classList.add('tree-empty');
+    }
     for (const el of doc.body.querySelectorAll('span, b, strong, i, em, font, big, small, div, p, a, sup')) {
       if (el.closest('h1, h2, h3, h4, h5, h6, table, svg')) continue;
       const txt = (el.textContent || '').trim();
       if (!txt || txt.length > 40 || el.querySelector('img, svg, p, div, h1, h2, h3, h4, h5, h6')) continue;
       const cs = win.getComputedStyle(el);
       const fs = parseFloat(cs.fontSize) || base;
-      const floated = cs.float !== 'none';
+      const il = cs.webkitInitialLetter || cs.initialLetter || 'normal';
+      const floated = cs.float !== 'none' || (il !== 'normal' && il !== '');
       // Chữ cái đầu đoạn: 1–2 ký tự, thả nổi hoặc to gấp rưỡi chữ quanh nó
       const parentFs = parseFloat(win.getComputedStyle(el.parentElement || doc.body).fontSize) || base;
       if (txt.length <= 2 && /^(SPAN|B|STRONG|I|EM|FONT|BIG|A)$/.test(el.tagName) && (floated || fs > parentFs * 1.5)) { el.classList.add('tree-deco'); continue; }
