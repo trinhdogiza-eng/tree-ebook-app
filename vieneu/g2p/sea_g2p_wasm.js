@@ -105,6 +105,89 @@ function takeFromExternrefTable0(idx) {
     return value;
 }
 
+let cachedFloat32ArrayMemory0 = null;
+
+function getFloat32ArrayMemory0() {
+    if (cachedFloat32ArrayMemory0 === null || cachedFloat32ArrayMemory0.byteLength === 0) {
+        cachedFloat32ArrayMemory0 = new Float32Array(wasm.memory.buffer);
+    }
+    return cachedFloat32ArrayMemory0;
+}
+
+function passArrayF32ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 4, 4) >>> 0;
+    getFloat32ArrayMemory0().set(arg, ptr / 4);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
+}
+
+function getArrayF32FromWasm0(ptr, len) {
+    ptr = ptr >>> 0;
+    return getFloat32ArrayMemory0().subarray(ptr / 4, ptr / 4 + len);
+}
+
+const MatFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_mat_free(ptr >>> 0, 1));
+/**
+ * Ma trận (hàng × cột, f32) giữ trong bộ nhớ WASM: tính nhanh tích ma trận–vector bằng SIMD
+ * (đầu ra của VieNeu: logits mã âm thanh và mã văn bản cho từng frame).
+ */
+export class Mat {
+
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        MatFinalization.unregister(this);
+        return ptr;
+    }
+
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_mat_free(ptr, 0);
+    }
+    /**
+     * @param {Float32Array} data
+     * @param {number} cols
+     */
+    constructor(data, cols) {
+        const ptr0 = passArrayF32ToWasm0(data, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.mat_new(ptr0, len0, cols);
+        this.__wbg_ptr = ret >>> 0;
+        MatFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * chỉ số hàng có tích lớn nhất
+     * @param {Float32Array} x
+     * @param {number} row0
+     * @param {number} n
+     * @returns {number}
+     */
+    argmax(x, row0, n) {
+        const ptr0 = passArrayF32ToWasm0(x, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.mat_argmax(this.__wbg_ptr, ptr0, len0, row0, n);
+        return ret >>> 0;
+    }
+    /**
+     * x · M[row0 .. row0+n]ᵀ → n giá trị
+     * @param {Float32Array} x
+     * @param {number} row0
+     * @param {number} n
+     * @returns {Float32Array}
+     */
+    matvec(x, row0, n) {
+        const ptr0 = passArrayF32ToWasm0(x, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.mat_matvec(this.__wbg_ptr, ptr0, len0, row0, n);
+        var v2 = getArrayF32FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+        return v2;
+    }
+}
+
 const SeaG2pFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_seag2p_free(ptr >>> 0, 1));
@@ -258,6 +341,7 @@ function __wbg_init_memory(imports, memory) {
 function __wbg_finalize_init(instance, module) {
     wasm = instance.exports;
     __wbg_init.__wbindgen_wasm_module = module;
+    cachedFloat32ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
 
 

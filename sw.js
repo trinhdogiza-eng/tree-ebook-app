@@ -1,7 +1,7 @@
 // Service worker: lưu sẵn giao diện và thư viện để app mở được khi không có mạng.
-const CACHE = 'epub-reader-v85';
+const CACHE = 'epub-reader-v86';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/app.js', 'js/db.js', 'js/sync.js', 'js/cloud-config.js', 'js/pdf-reader.js', 'js/read-aloud.js', 'js/mobi-convert.js', 'js/picker.js', 'js/library-categories.js', 'js/telemetry.js', 'js/typeset.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/db.js', 'js/sync.js', 'js/cloud-config.js', 'js/pdf-reader.js', 'js/read-aloud.js', 'js/mobi-convert.js', 'js/picker.js', 'js/library-categories.js', 'js/telemetry.js', 'js/vieneu.js', 'js/typeset.js',
   'fonts/literata/literata-latin-400-normal.woff2', 'fonts/literata/literata-latin-400-italic.woff2', 'fonts/literata/literata-latin-700-normal.woff2', 'fonts/literata/literata-latin-700-italic.woff2',
   'fonts/literata/literata-vietnamese-400-normal.woff2', 'fonts/literata/literata-vietnamese-400-italic.woff2', 'fonts/literata/literata-vietnamese-700-normal.woff2', 'fonts/literata/literata-vietnamese-700-italic.woff2',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png',
@@ -16,7 +16,8 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    // Giữ lại bộ nhớ đệm model giọng VieNeu ('vieneu-…', ~230 MB) — không bắt tải lại mỗi lần cập nhật app
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !k.startsWith('vieneu-')).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -44,7 +45,8 @@ self.addEventListener('fetch', (e) => {
     const isPage = req.mode === 'navigate' && !url.searchParams.has('chon-sach');
     e.respondWith(
       fetch(req, { cache: 'no-cache' }).then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        // Từ điển phát âm VieNeu (18 MB) đã được tự lưu riêng trong bộ nhớ đệm 'vieneu-…' → không lưu trùng
+        if (res.ok && !url.pathname.endsWith('.gz')) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
         return isPage ? isolate(res) : res;
       }).catch(() => caches.match(req, { ignoreSearch: true })
         .then((r) => r || caches.match('index.html'))

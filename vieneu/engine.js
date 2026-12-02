@@ -162,7 +162,7 @@ export class VieNeuEngine {
    *  config, tokenizer (có .encode(text,{add_special_tokens:false}).ids), heads (kết quả parseNpz)
    *  sessions: { prefill, decode, acoustic, codec } (InferenceSession đã tạo)
    */
-  constructor({ ort, config, tokenizer, heads, sessions }) {
+  constructor({ ort, config, tokenizer, heads, sessions, Mat }) {
     this.ort = ort;
     const c = config;
     this.cfg = c;
@@ -184,6 +184,8 @@ export class VieNeuEngine {
       this.lneps = heads.xvec_ln_eps.data[0];
     }
     this.s = sessions;
+    // Mat (WASM SIMD, từ g2p/sea_g2p_wasm.js): tính logits nhanh hơn JS thuần ~4–8 lần
+    if (Mat) { this.audioMat = new Mat(this.audioEmb, this.H); this.textMat = new Mat(this.textEmb, this.H); }
   }
 
   T(type, data, dims) { return new this.ort.Tensor(type, data, dims); }
@@ -233,28 +235,34 @@ export class VieNeuEngine {
     if (repPen !== 1 && prev && prev.seen.size) {
       for (const i of prev.seen.keys()) { const v = logits[i]; logits[i] = v < 0 ? v * repPen : v / repPen; }
     }
-    if (!(temperature > 0)) { let b = 0; for (let i = 1; i < logits.length; i++) if (logits[i] > logits[b]) b = i; return b; }
-    const V = logits.length, k = topK > 0 && topK < V ? topK : V;
-    // chọn k ứng viên lớn nhất
-    const idx = Array.from({ length: V }, (_, i) => i);
-    idx.sort((a, b) => logits[b] - logits[a]);
-    const cand = idx.slice(0, k);
-    const cs = cand.map((i) => logits[i] / temperature);
-    const m = cs[0];
-    let p = cs.map((x) => Math.exp(x - m));
-    let sum = p.reduce((a, b) => a + b, 0); p = p.map((x) => x / sum);
-    if (topP < 1) {
-      let cum = 0;
-      p = p.map((x) => { const keep = cum < topP; cum += x; return keep ? x : 0; });
-      sum = p.reduce((a, b) => a + b, 0); p = p.map((x) => x / sum);
+    const V = logits.length;
+    if (!(temperature > 0)) { let b = 0; for (let i = 1; i < V; i++) if (logits[i] > logits[b]) b = i; return b; }
+    const k = topK > 0 && topK < V ? topK : V;
+    // giữ k ứng viên lớn nhất (mảng đã sắp giảm dần) — không cần sắp xếp cả 1024 giá trị
+    const ci = new Int32Array(k), cv = new Float32Array(k).fill(-Infinity);
+    for (let i = 0; i < V; i++) {
+      const v = logits[i];
+      if (v <= cv[k - 1]) continue;
+      let j = k - 1;
+      while (j > 0 && cv[j - 1] < v) { cv[j] = cv[j - 1]; ci[j] = ci[j - 1]; j--; }
+      cv[j] = v; ci[j] = i;
     }
-    let r = Math.random(), acc = 0;
-    for (let i = 0; i < p.length; i++) { acc += p[i]; if (r < acc) return cand[i]; }
-    return cand[p.length - 1];
+    const p = new Float64Array(k); let sum = 0;
+    for (let j = 0; j < k; j++) { p[j] = Math.exp((cv[j] - cv[0]) / temperature); sum += p[j]; }
+    for (let j = 0; j < k; j++) p[j] /= sum;
+    if (topP < 1) {
+      let cum = 0; sum = 0;
+      for (let j = 0; j < k; j++) { const keep = cum < topP; cum += p[j]; if (!keep) p[j] = 0; sum += p[j]; }
+      for (let j = 0; j < k; j++) p[j] /= sum;
+    }
+    const r = Math.random(); let acc = 0;
+    for (let j = 0; j < k; j++) { acc += p[j]; if (r < acc) return ci[j]; }
+    return ci[0];
   }
 
   // vec (H) · audio_emb[ch]ᵀ → logits (Va)
   audioLogits(vec, ch) {
+    if (this.audioMat) return this.audioMat.matvec(vec, ch * this.Va, this.Va);
     const H = this.H, Va = this.Va, out = new Float32Array(Va), base = ch * Va * H, E = this.audioEmb;
     for (let v = 0; v < Va; v++) {
       let s = 0; const o = base + v * H;
@@ -303,7 +311,8 @@ export class VieNeuEngine {
     }
     // text head: argmax(slot0 · text_embᵀ) == EOS ?
     let best = 0, bv = -Infinity;
-    for (let v = 0; v < this.Vt; v++) {
+    if (this.textMat) best = this.textMat.argmax(slot0, 0, this.Vt);
+    else for (let v = 0; v < this.Vt; v++) {
       let sum = 0; const o = v * H;
       for (let k = 0; k < H; k++) sum += slot0[k] * this.textEmb[o + k];
       if (sum > bv) { bv = sum; best = v; }
@@ -363,9 +372,9 @@ export class VieNeuEngine {
 export const HF = 'https://huggingface.co';
 export const MODEL_REPO = 'pnnbao-ump/VieNeu-TTS-v3-Turbo';
 export const CODEC_REPO = 'OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX';
-export function modelFiles(variant = 'onnx_int8') {
-  const m = (f) => `${HF}/${MODEL_REPO}/resolve/main/${variant}/${f}`;
-  const c = (f) => `${HF}/${CODEC_REPO}/resolve/main/${f}`;
+export function modelFiles(variant = 'onnx_int8', hf = HF) {
+  const m = (f) => `${hf}/${MODEL_REPO}/resolve/main/${variant}/${f}`;
+  const c = (f) => `${hf}/${CODEC_REPO}/resolve/main/${f}`;
   return {
     config: m('config.json'), tokenizer: m('tokenizer.json'), heads: m('vieneu_v3_heads.npz'),
     prefill: m('vieneu_prefill.onnx'), decode: m('vieneu_decode_step.onnx'), acoustic: m('vieneu_acoustic_cached.onnx'),
