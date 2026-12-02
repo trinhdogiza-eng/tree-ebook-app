@@ -162,11 +162,15 @@ test('sách tiếng Việt ghi nhầm lang="en": vẫn xếp chữ; đoạn tr�
   expect(r.capH).toBeLessThan(r.lineH * 1.2);
 });
 
-test('trang đều: dòng cuối mọi trang nằm cùng một chỗ, không chừa trống cuối trang', async ({ page }) => {
-  await withSettings(page, { pageAnim: 'slide' });
+for (const [name, opt, wrap] of [
+  ['', {}, (t) => `<span>${t}</span>`],
+  // Sách kiểu DTV: đoạn có lề trên/dưới, <br/> giữa các đoạn; người đọc tắt căn đều 2 lề
+  [' (sách có <br> giữa đoạn, tắt căn lề)', { justify: false }, (t) => `<span>${t}</span></p><br/><p style="margin:1em 0">`],
+]) test(`trang đều: dòng cuối mọi trang nằm cùng một chỗ${name}`, async ({ page }) => {
+  await withSettings(page, { pageAnim: 'slide', ...opt });
   await page.goto('/');
   const texts = [];
-  for (let i = 0; i < 20; i++) texts.push(...VI_PARAS.map((t) => `<span>${t}</span>`));
+  for (let i = 0; i < 20; i++) texts.push(...VI_PARAS.map(wrap));
   await addBook(page, await makeEpub({ texts, chapters: 1 }));
   await openFirstBook(page);
   await settled(page);
