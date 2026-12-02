@@ -138,3 +138,26 @@ test('chữ trang trí: dấu nguồn chữ khổng lồ và chữ cái đầu �
   expect(r.capFloat).toBe('none');
   expect(r.capTs, 'đoạn có chữ cái đầu vẫn được xếp chữ').toBe('1');
 });
+
+test('sách tiếng Việt ghi nhầm lang="en": vẫn xếp chữ; đoạn trống bị ẩn; chữ đầu đoạn initial-letter về cỡ thường', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub({ lang: 'en', texts: [
+    '<span style="initial-letter:2;-webkit-initial-letter:2;color:#800">N</span>hìn vào danh sách phần thưởng, mắt Sở Phi sáng rực lên.',
+    '&#160;',
+    ...VI_PARAS,
+  ] }));
+  await openFirstBook(page);
+  await page.waitForFunction(() => document.querySelector('#viewer iframe')?.contentDocument?.documentElement.dataset.typeset);
+  const r = await page.evaluate(() => {
+    const f = document.querySelector('#viewer iframe');
+    const doc = f.contentDocument, win = f.contentWindow;
+    const ps = doc.querySelectorAll('p');
+    const cap = ps[0].querySelector('span');
+    return { lang: doc.documentElement.lang, ts: doc.documentElement.dataset.typeset, empty: win.getComputedStyle(ps[1]).display,
+      capH: cap.getBoundingClientRect().height, lineH: parseFloat(win.getComputedStyle(ps[0]).lineHeight) };
+  });
+  expect(r.lang).toBe('vi');
+  expect(r.ts.split('/')[0]).not.toBe('0');
+  expect(r.empty).toBe('none');
+  expect(r.capH).toBeLessThan(r.lineH * 1.2);
+});
