@@ -161,3 +161,36 @@ test('sách tiếng Việt ghi nhầm lang="en": vẫn xếp chữ; đoạn tr�
   expect(r.empty).toBe('none');
   expect(r.capH).toBeLessThan(r.lineH * 1.2);
 });
+
+test('trang đều: dòng cuối mọi trang nằm cùng một chỗ, không chừa trống cuối trang', async ({ page }) => {
+  await withSettings(page, { pageAnim: 'slide' });
+  await page.goto('/');
+  const texts = [];
+  for (let i = 0; i < 20; i++) texts.push(...VI_PARAS.map((t) => `<span>${t}</span>`));
+  await addBook(page, await makeEpub({ texts, chapters: 1 }));
+  await openFirstBook(page);
+  await settled(page);
+  const bottoms = [];
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('ArrowRight');
+    await settled(page);
+    bottoms.push(await page.evaluate(() => {
+      const f = document.querySelector('#viewer iframe');
+      const doc = f.contentDocument;
+      const vr = document.getElementById('viewer').getBoundingClientRect();
+      const fr = f.getBoundingClientRect();
+      const r = doc.createRange();
+      let max = 0;
+      for (const n of [...doc.querySelectorAll('p')].flatMap((p) => [...p.childNodes].flatMap((c) => c.nodeType === 3 ? [c] : [...c.childNodes]))) {
+        r.selectNodeContents(n);
+        for (const q of r.getClientRects()) {
+          const x = q.left + fr.left, y = q.bottom + fr.top;
+          if (x >= vr.left - 1 && x < vr.right - 1) max = Math.max(max, y);
+        }
+      }
+      return Math.round(max - vr.top);
+    }));
+  }
+  const lh = await page.evaluate(() => { const f = document.querySelector('#viewer iframe'); return parseFloat(f.contentWindow.getComputedStyle(f.contentDocument.querySelector('p')).lineHeight); });
+  expect(Math.max(...bottoms) - Math.min(...bottoms), `đáy chữ các trang: ${bottoms}`).toBeLessThan(lh * 0.5);
+});

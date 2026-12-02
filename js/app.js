@@ -14,8 +14,8 @@ import {
 import { typesetDocument, plainText } from './typeset.js';
 
 /* global ePub */
-const APP_VERSION = '2.30';
-const APP_BUILD = 83; // phải trùng số trong CACHE của sw.js ('epub-reader-v83') — tăng mỗi lần phát hành
+const APP_VERSION = '2.31';
+const APP_BUILD = 84; // phải trùng số trong CACHE của sw.js ('epub-reader-v84') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -1490,7 +1490,12 @@ function injectStyle(contents) {
     ${justify ? `[data-tj="1"] { text-align: justify !important; text-wrap: pretty; ${hyph} }` : ''}
     ${justify && useTypeset(lang) ? `[data-tj="1"] { text-wrap: wrap !important; hyphens: manual !important; -webkit-hyphens: manual !important; text-align-last: auto !important; word-spacing: ${WORD_TIGHT}em !important; }` : ''}
     ${settings.paraStyle !== 'orig' && !fxl ? `:root:root body p[data-tj="1"], :root:root body div[data-tj="1"]:not(.tree-deco-box) { text-indent: 1.5em !important; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
-      :root:root body .tree-empty { display: none !important; }` : ''}
+      :root:root body .tree-empty { display: none !important; }
+      /* Không chừa trống cuối trang: cho phép tách đoạn sang trang sau ở bất kỳ dòng nào (sách hay đặt widows/orphans
+         lớn hoặc "không tách đoạn" → trang kết thúc sớm, chỗ cao chỗ thấp) */
+      :root:root body p, :root:root body div, :root:root body li, :root:root body blockquote {
+        orphans: 1 !important; widows: 1 !important; break-inside: auto !important; page-break-inside: auto !important; }` : ''}
+    ${settings.flow === 'paginated' && !fxl ? pageGridCss(contents, bodyFs) : ''}
     html { font-size: ${settings.fontSize}% !important; background: ${t.bg} !important; touch-action: ${settings.flow === 'paginated' ? 'none' : 'pan-y'}; -webkit-tap-highlight-color: transparent; }
     body { font-size: ${bodyFs}px !important; background: ${t.bg} !important; color: ${t.fg} !important; -webkit-text-size-adjust: none; }
     p, li, blockquote, dd, dt, td, div { line-height: ${settings.lineHeight} !important; }
@@ -1601,6 +1606,19 @@ function tameDecorations(doc, win) {
       }
     }
   } catch { /* bỏ qua */ }
+}
+
+// Chiều cao vùng chữ mỗi trang = số nguyên lần chiều cao dòng → dòng cuối trang luôn nằm cùng một chỗ ở mọi trang
+// (như sách in), không còn trang dư nửa dòng trống. epub.js đặt lề trên/dưới 20px cho <body>; phần dư chia đều 2 lề.
+function pageGridCss(contents, bodyFs) {
+  try {
+    const H = contents.window.innerHeight;
+    const lh = bodyFs * settings.lineHeight;
+    if (!(H > 100 && lh > 4)) return '';
+    const rem = (H - 40) % lh;
+    const top = 20 + Math.floor(rem / 2), bottom = 20 + Math.ceil(rem / 2);
+    return `body { padding-top: ${top}px !important; padding-bottom: ${bottom}px !important; }`;
+  } catch { return ''; }
 }
 
 // Chiều cao tối đa cho ảnh = chiều cao trang trừ lề trên/dưới của sách (để ảnh không bị cắt sang trang sau)
