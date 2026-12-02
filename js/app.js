@@ -92,7 +92,7 @@ if (!deviceId) { deviceId = Math.random().toString(36).slice(2) + Date.now().toS
 let deviceName = lsGet('deviceName', guessDeviceName());
 
 const settings = Object.assign(
-  { fontSize: 100, lineHeight: 1.5, fontFamily: '', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, pageAnim3d: 1 },
+  { fontSize: 100, lineHeight: 1.5, fontFamily: '', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, paraStyle: 'book', pageAnim3d: 1 },
   lsGet('settings', {}),
 );
 const saveSettings = () => lsSet('settings', settings);
@@ -1465,7 +1465,8 @@ function injectStyle(contents) {
   doc.documentElement.dataset.treeVer = String(++curlVer);
   style.textContent = `
     ${justify ? `[data-tj="1"] { text-align: justify !important; text-wrap: pretty; ${hyph} }` : ''}
-    ${justify && useTypeset(lang) ? '[data-tj="1"] { text-wrap: wrap !important; hyphens: manual !important; -webkit-hyphens: manual !important; text-align-last: auto !important; }' : ''}
+    ${justify && useTypeset(lang) ? `[data-tj="1"] { text-wrap: wrap !important; hyphens: manual !important; -webkit-hyphens: manual !important; text-align-last: auto !important; word-spacing: ${WORD_TIGHT}em !important; }` : ''}
+    ${settings.paraStyle !== 'orig' && !fxl ? 'p[data-tj="1"] { text-indent: 1.5em !important; margin-top: 0 !important; margin-bottom: 0 !important; }' : ''}
     html { font-size: ${settings.fontSize}% !important; background: ${t.bg} !important; touch-action: ${settings.flow === 'paginated' ? 'none' : 'pan-y'}; -webkit-tap-highlight-color: transparent; }
     body { font-size: ${bodyFs}px !important; background: ${t.bg} !important; color: ${t.fg} !important; -webkit-text-size-adjust: none; }
     p, li, blockquote, dd, dt, td, div { line-height: ${settings.lineHeight} !important; }
@@ -1533,6 +1534,9 @@ function fitH(contents) {
 
 // Lõi xếp chữ (js/typeset.js): tự chọn chỗ xuống dòng cho mọi đoạn căn đều, như sách in.
 // Tiếng Anh vẫn để trình duyệt ngắt từ có gạch nối; chữ Hán/Nhật/Hàn/Thái không dùng dấu cách → trình duyệt tự xếp.
+// Khoảng cách chữ gốc hẹp lại một chút (như sách in cho phép co khoảng trắng ~20%): mỗi dòng chứa thêm được chữ,
+// nên khi căn đều 2 lề khoảng trắng không bị kéo giãn quá to (nhất là màn hình điện thoại, chữ to: 4–6 chữ/dòng).
+const WORD_TIGHT = -0.05;
 const useTypeset = (lang) => settings.typeset !== false && !/^(en|zh|ja|ko|th|lo|km|my)\b/.test(lang || '');
 function typeset(contents) {
   const doc = contents.document;
@@ -1581,6 +1585,7 @@ function applyChrome() {
   $('spreadMode').value = settings.spread;
   $('justifyMode').value = settings.justify === false ? 'off' : 'on';
   $('typesetMode').value = settings.typeset === false ? 'off' : 'on';
+  $('paraStyle').value = settings.paraStyle === 'orig' ? 'orig' : 'book';
   $('typesetRow').hidden = settings.justify === false;
   $('spreadRow').hidden = settings.flow !== 'paginated';
   // 1 trang: khung chữ vừa phải, đặt giữa màn hình (không trải dài hết màn hình rộng)
@@ -2909,6 +2914,7 @@ $('btnSettings').addEventListener('click', updateErrBtn);
 $('statsClose').onclick = () => $('statsDialog').close();
 $('justifyMode').onchange = (e) => changeSetting({ justify: e.target.value === 'on' });
 $('typesetMode').onchange = (e) => changeSetting({ typeset: e.target.value === 'on' });
+$('paraStyle').onchange = (e) => changeSetting({ paraStyle: e.target.value });
 /* ----- Android toàn màn hình: thanh trạng thái của máy bị ẩn → app tự hiện đồng hồ + % pin ở mép trên ----- */
 // (trình duyệt không cho app web đọc sóng điện thoại / wifi, nên chỉ có giờ và pin)
 const wantSysbar = () => (/Android/i.test(navigator.userAgent) && matchMedia('(display-mode: fullscreen)').matches)

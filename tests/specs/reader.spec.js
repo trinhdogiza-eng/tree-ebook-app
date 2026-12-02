@@ -125,7 +125,7 @@ for (const anim of ['slide', 'curl', 'curl3d']) {
       localStorage.setItem('settings', JSON.stringify({ ...s, pageAnim: a, pageAnim3d: 1 }));
     }, anim);
     await page.goto('/');
-    await addBook(page, await makeEpub({ paras: 20 }));
+    await addBook(page, await makeEpub({ paras: 40 })); // đủ trang cho 6 lần lật (đoạn văn liền nhau nên ít trang hơn)
     await openFirstBook(page);
     const start = await settled(page);
     const seen = [start];
