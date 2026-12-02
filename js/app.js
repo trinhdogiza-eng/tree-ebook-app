@@ -1359,9 +1359,26 @@ async function createRendition(cfi) {
   // epub.js tính trang chứa vị trí cần mở TRƯỚC khi app chèn kiểu chữ (giãn dòng, cỡ chữ) và xếp chữ cho chương
   // → có thể mở lệch vài trang về trước. Kiểm tra lại; lệch thì nhảy lại đúng trang (lúc này chương đã dàn xong).
   if (cfi) await keepPosition(rendition, cfi);
+  R.viewSize = viewerSize();
   // Nạp sẵn chương kế ngay khi mở (epub.js chỉ tự kiểm tra khi có cuộn trang)
   setTimeout(() => { try { if (R.rendition === rendition) rendition.manager?.check?.(); } catch { /* bỏ qua */ } }, 400);
   if (ttsRestartAfterRender) { ttsRestartAfterRender = false; setTimeout(ttsStart, 300); }
+}
+
+// Khung đọc đổi cỡ mà cửa sổ không đổi (iPhone: app bù khoảng hụt màn hình sau khi sách đã dàn trang, ẩn/hiện
+// thanh hệ thống…) → epub.js không biết, vẫn dàn trang theo chiều cao cũ → dòng cuối trang bị cắt ngang. Dàn lại.
+const viewerSize = () => { const v = $('viewer'); return `${v.clientWidth}x${v.clientHeight}`; };
+if (window.ResizeObserver) {
+  let t = null;
+  new ResizeObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      if (R.kind !== 'epub' || !R.rendition || !R.viewSize || !$('viewer').clientHeight) return;
+      if (viewerSize() === R.viewSize || turnBusy()) return;
+      R.viewSize = viewerSize();
+      createRendition(R.line || R.cfi);
+    }, 300);
+  }).observe($('viewer'));
 }
 
 // Trang đang hiện có chứa vị trí `target` (CFI) không? Không thì hiện lại đúng trang chứa nó.
@@ -1412,6 +1429,7 @@ function injectStyle(contents) {
     // Cỡ chữ gốc của sách (nhiều sách đặt body cố định theo px, vd 14.6px) — đo trước khi chèn style
     // để A+/A− phóng to/thu nhỏ theo đúng cỡ gốc đó.
     doc.documentElement.dataset.baseFs = parseFloat(contents.window.getComputedStyle(doc.body).fontSize) || 16;
+    tameDecorations(doc, contents.window);
     style = doc.createElement('style'); style.id = '__reader_style'; doc.head.appendChild(style);
   }
   const baseFs = Number(doc.documentElement.dataset.baseFs) || 16;
@@ -1518,11 +1536,44 @@ function injectStyle(contents) {
     }
     /* Bố cục cố định: ảnh lấp trọn khung trang gốc; cả trang (đã thu nhỏ) nằm giữa màn hình theo chiều dọc */
     html.tree-fxl { padding-top: ${fxlPad}px !important; }
+    /* Chữ trang trí (dấu nguồn sách kiểu "DTV-EBOOK" cỡ khổng lồ, chữ cái đầu đoạn thả xuống): về cỡ chữ thường,
+       nằm trong dòng → không vỡ chữ ("EBOO / K"), không để lại khoảng trống lớn đầu đoạn */
+    .tree-deco { font-size: 1em !important; line-height: inherit !important; float: none !important; letter-spacing: normal !important;
+      text-shadow: none !important; margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important;
+      width: auto !important; display: inline !important; vertical-align: baseline !important; }
+    div.tree-deco-box, p.tree-deco-box { font-size: 1em !important; letter-spacing: normal !important; text-shadow: none !important;
+      line-height: inherit !important; min-height: 0 !important; height: auto !important; padding: 0.3em 0 !important; border: 0 !important; }
+    ${settings.paraStyle !== 'orig' ? '*::first-letter { float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; text-shadow: none !important; }' : ''}
     html.tree-fxl body img, html.tree-fxl body svg {
       width: 100% !important; height: auto !important; max-width: 100% !important; max-height: none !important; object-fit: contain;
     }
   `;
 }
+// Sách lậu/sách chuyển đổi hay có: dấu nguồn ("DTV-EBOOK") chữ cực to trong khung, chữ cái đầu đoạn thả xuống
+// (span float, chữ to gấp 3–4 lần). Trên điện thoại chúng vỡ chữ / để khoảng trống lớn → đưa về cỡ chữ thường.
+function tameDecorations(doc, win) {
+  if (doc.documentElement.dataset.deco) return;
+  doc.documentElement.dataset.deco = '1';
+  try {
+    const base = parseFloat(win.getComputedStyle(doc.body).fontSize) || 16;
+    for (const el of doc.body.querySelectorAll('span, b, strong, i, em, font, big, small, div, p, a, sup')) {
+      if (el.closest('h1, h2, h3, h4, h5, h6, table, svg')) continue;
+      const txt = (el.textContent || '').trim();
+      if (!txt || txt.length > 40 || el.querySelector('img, svg, p, div, h1, h2, h3, h4, h5, h6')) continue;
+      const cs = win.getComputedStyle(el);
+      const fs = parseFloat(cs.fontSize) || base;
+      const floated = cs.float !== 'none';
+      // Chữ cái đầu đoạn: 1–2 ký tự, thả nổi hoặc to gấp rưỡi chữ quanh nó
+      const parentFs = parseFloat(win.getComputedStyle(el.parentElement || doc.body).fontSize) || base;
+      if (txt.length <= 2 && /^(SPAN|B|STRONG|I|EM|FONT|BIG|A)$/.test(el.tagName) && (floated || fs > parentFs * 1.5)) { el.classList.add('tree-deco'); continue; }
+      // Dòng chữ trang trí rất to (không phải tiêu đề)
+      if (fs > base * 1.9 && !/^(H\d)$/.test(el.tagName)) {
+        el.classList.add(/^(DIV|P)$/.test(el.tagName) ? 'tree-deco-box' : 'tree-deco');
+      }
+    }
+  } catch { /* bỏ qua */ }
+}
+
 // Chiều cao tối đa cho ảnh = chiều cao trang trừ lề trên/dưới của sách (để ảnh không bị cắt sang trang sau)
 function fitH(contents) {
   try {

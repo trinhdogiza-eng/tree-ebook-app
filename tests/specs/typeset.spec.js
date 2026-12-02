@@ -114,3 +114,27 @@ test('Knuth–Plass: tránh dòng cuối 1 chữ và giữ "năm 1975", tên ri�
   expect(r.kpLonely).toBe(false);
   expect(r.ends).not.toContain('năm');
 });
+
+test('chữ trang trí: dấu nguồn chữ khổng lồ và chữ cái đầu đoạn thả xuống về cỡ thường', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub({ texts: [
+    '<span style="font-size:5em;letter-spacing:.2em">DTV-EBOOK</span>',
+    '<span style="float:left;font-size:4em;color:#800">S</span>au khi phương pháp nhắm vào Quỷ Linh có tiến triển vượt ngoài mong đợi, tất cả mọi người đều thở phào nhẹ nhõm, trên mặt lộ ra nụ cười.',
+    ...VI_PARAS,
+  ] }));
+  await openFirstBook(page);
+  await page.waitForFunction(() => document.querySelector('#viewer iframe')?.contentDocument?.documentElement.dataset.typeset);
+  const r = await page.evaluate(() => {
+    const f = document.querySelector('#viewer iframe');
+    const doc = f.contentDocument, win = f.contentWindow;
+    const [mark, cap] = doc.querySelectorAll('p span');
+    const body = parseFloat(win.getComputedStyle(doc.body).fontSize);
+    return { mark: parseFloat(win.getComputedStyle(mark).fontSize) / body, cap: parseFloat(win.getComputedStyle(cap).fontSize) / body,
+      capFloat: win.getComputedStyle(cap).float, markLines: new Set([...mark.getClientRects()].map((q) => Math.round(q.top))).size, capTs: cap.parentElement.dataset.ts };
+  });
+  expect(r.mark).toBeLessThan(1.3);
+  expect(r.markLines, 'không vỡ chữ thành nhiều dòng').toBe(1);
+  expect(r.cap).toBeLessThan(1.3);
+  expect(r.capFloat).toBe('none');
+  expect(r.capTs, 'đoạn có chữ cái đầu vẫn được xếp chữ').toBe('1');
+});
