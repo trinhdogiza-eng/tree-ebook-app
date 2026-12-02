@@ -143,6 +143,7 @@
       <div class="setting epub-only">
         <span>Phông chữ</span>
         <select id="fontFamily">
+          <option value="Literata, Georgia, serif">Literata (như sách in)</option>
           <option value="">Theo sách</option>
           <option value="Georgia, 'Times New Roman', serif">Có chân (Serif)</option>
           <option value="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">Không chân (Sans)</option>
@@ -153,6 +154,20 @@
         <select id="justifyMode">
           <option value="on">Đều 2 lề (như sách in)</option>
           <option value="off">Theo sách</option>
+        </select>
+      </div>
+      <div class="setting epub-only">
+        <span>Đoạn văn</span>
+        <select id="paraStyle">
+          <option value="book">Như sách in: thụt đầu dòng, liền đoạn</option>
+          <option value="orig">Theo sách</option>
+        </select>
+      </div>
+      <div class="setting epub-only" id="typesetRow">
+        <span>Xếp dòng</span>
+        <select id="typesetMode">
+          <option value="on">Lõi Tree: ngắt dòng đẹp như sách in</option>
+          <option value="off">Để trình duyệt tự xếp</option>
         </select>
       </div>
       </div>

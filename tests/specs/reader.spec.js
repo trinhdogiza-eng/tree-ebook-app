@@ -125,7 +125,7 @@ for (const anim of ['slide', 'curl', 'curl3d']) {
       localStorage.setItem('settings', JSON.stringify({ ...s, pageAnim: a, pageAnim3d: 1 }));
     }, anim);
     await page.goto('/');
-    await addBook(page, await makeEpub({ paras: 20 }));
+    await addBook(page, await makeEpub({ paras: 40 })); // đủ trang cho 6 lần lật (đoạn văn liền nhau nên ít trang hơn)
     await openFirstBook(page);
     const start = await settled(page);
     const seen = [start];
@@ -135,3 +135,18 @@ for (const anim of ['slide', 'curl', 'curl3d']) {
     for (let i = seen.length - 2; i >= 0; i--) { await turnPages(page, 'ArrowLeft', 1); expect(await cfi(page), `lật lui về trang ${i + 1}`).toBe(seen[i]); }
   });
 }
+
+test('khung đọc đổi chiều cao (iPhone bù khoảng hụt màn hình): dàn lại trang, dòng cuối không bị cắt', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub());
+  await openFirstBook(page);
+  await settled(page);
+  await page.evaluate(() => { document.getElementById('viewer').style.bottom = '140px'; });
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(() => {
+    const v = document.getElementById('viewer');
+    const f = v.querySelector('iframe');
+    return { viewer: v.clientHeight, frame: f.getBoundingClientRect().height };
+  });
+  expect(Math.abs(r.frame - r.viewer)).toBeLessThanOrEqual(2);
+});

@@ -16,6 +16,7 @@ npx playwright test -g "lật"      # chỉ chạy bài có chữ "lật"
 - Mở app không có lỗi JavaScript; thêm EPUB; mở sách đọc được.
 - Lật tới/lui không trôi trang (cả 3 hiệu ứng: trượt, lật giấy, lật giấy 3D), sang chương kế rồi quay lại.
 - Đóng sách, tải lại trang: về đúng trang đang đọc. Đổi cỡ chữ: vẫn ở đoạn đang đọc.
+- Lõi xếp chữ tiếng Việt (`js/typeset.js`): mọi đoạn được xếp, chữ giữ nguyên, không để dấu câu/gạch thoại/ngoặc sai chỗ, tránh dòng cuối 1 chữ.
 - Trước khi phát hành: `APP_BUILD` (js/app.js) trùng `CACHE` (sw.js), mọi tệp cần cho chế độ ngoại tuyến đều có.
 - Nhật ký lỗi ghi lại lỗi và xoá token, email.
 
