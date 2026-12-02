@@ -132,7 +132,7 @@ test('chữ trang trí: dấu nguồn chữ khổng lồ và chữ cái đầu �
     return { mark: parseFloat(win.getComputedStyle(mark).fontSize) / body, cap: parseFloat(win.getComputedStyle(cap).fontSize) / body,
       capFloat: win.getComputedStyle(cap).float, markLines: new Set([...mark.getClientRects()].map((q) => Math.round(q.top))).size, capTs: cap.parentElement.dataset.ts };
   });
-  expect(r.mark).toBeLessThan(1.3);
+  expect(r.mark).toBeLessThan(0.9);
   expect(r.markLines, 'không vỡ chữ thành nhiều dòng').toBe(1);
   expect(r.cap).toBeLessThan(1.3);
   expect(r.capFloat).toBe('none');

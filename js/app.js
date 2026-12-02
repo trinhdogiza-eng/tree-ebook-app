@@ -92,11 +92,13 @@ if (!deviceId) { deviceId = Math.random().toString(36).slice(2) + Date.now().toS
 let deviceName = lsGet('deviceName', guessDeviceName());
 
 const settings = Object.assign(
-  { fontSize: 100, lineHeight: 1.5, fontFamily: '', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, paraStyle: 'book', pageAnim3d: 1 },
+  { fontSize: 100, lineHeight: 1.5, fontFamily: 'Literata, Georgia, serif', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, paraStyle: 'book', pageAnim3d: 1 },
   lsGet('settings', {}),
 );
 const saveSettings = () => lsSet('settings', settings);
 // Bản 2.24: lật giấy 3D thành mặc định (người đang dùng lật giấy phẳng được chuyển 1 lần, vẫn chọn lại được trong Aa)
+// 2.29: phông mặc định Literata (phông sách in, đủ dấu tiếng Việt, kèm sẵn trong app) cho máy đang để "Theo sách"
+if (!settings.fontV2) { if (!settings.fontFamily) settings.fontFamily = 'Literata, Georgia, serif'; settings.fontV2 = 1; saveSettings(); }
 if (!settings.pageAnim3d) { if (settings.pageAnim === 'curl') settings.pageAnim = 'curl3d'; settings.pageAnim3d = 1; saveSettings(); }
 const isCurl = () => settings.pageAnim === 'curl' || settings.pageAnim === 'curl3d';
 // Máy yếu (Android báo bộ nhớ ≤ 3 GB): lật giấy phẳng cho mượt, trừ khi người dùng tự chọn 3D.
@@ -1321,6 +1323,7 @@ async function createRendition(cfi) {
     allowScriptedContent: true,
   });
   R.rendition = rendition;
+  R.openTarget = cfi || null; // chỗ cần giữ khi phông tải xong muộn; bỏ khi người đọc tự lật trang
   // epub.js tự đặt lại khoảng nạp sẵn = 1 trang mỗi lần sắp trang → ghi đè lại giá trị lớn hơn
   rendition.started?.then(() => {
     const m = rendition.manager;
@@ -1339,7 +1342,7 @@ async function createRendition(cfi) {
       };
     }
   }).catch(() => {});
-  rendition.hooks.content.register((contents) => { normalizeText(contents.document); injectStyle(contents); typeset(contents); });
+  rendition.hooks.content.register((contents) => { normalizeText(contents.document); injectStyle(contents); afterFonts(contents); });
   rendition.on('relocated', onRelocated);
   rendition.on('rendered', () => curlPrepAll()); // chương kế/trước vừa nạp sẵn → dựng luôn bản sao lật giấy
   rendition.on('click', onFrameClick);
@@ -1498,6 +1501,7 @@ function injectStyle(contents) {
     a, a * { color: ${t.link} !important; }
     ::highlight(resume) { background-color: ${settings.theme === 'dark' ? 'rgba(110,170,255,.35)' : 'rgba(80,150,255,.28)'}; }
     ::highlight(tts) { background-color: ${settings.theme === 'dark' ? 'rgba(224,138,94,.38)' : 'rgba(255,196,0,.38)'}; }
+    ${/Literata/.test(settings.fontFamily) ? LITERATA_CSS : ''}
     ${settings.fontFamily ? `body, body p, body div, body span, body li, body blockquote, body td, body h1, body h2, body h3, body h4 { font-family: ${settings.fontFamily} !important; }` : ''}
     /* epub.js chia cột trên <body>; lề/đệm mà sách đặt cho <html> (vd html,body{padding:0 1.3em}) không được tính
        → mọi trang bị đẩy lệch sang phải, mép trái lộ đuôi trang trước. Bỏ lề của <html>. */
@@ -1543,12 +1547,22 @@ function injectStyle(contents) {
       width: auto !important; display: inline !important; vertical-align: baseline !important; }
     div.tree-deco-box, p.tree-deco-box { font-size: 1em !important; letter-spacing: normal !important; text-shadow: none !important;
       line-height: inherit !important; min-height: 0 !important; height: auto !important; padding: 0.3em 0 !important; border: 0 !important; }
+    /* Dấu nguồn sách ("DTV-EBOOK"): nhỏ, nhạt, nằm gọn trong dòng như sách mẫu */
+    .tree-deco-small { font-size: 0.72em !important; opacity: .75; text-indent: 0 !important; }
+    p.tree-deco-small, div.tree-deco-small { text-align: left !important; }
     ${settings.paraStyle !== 'orig' ? '*::first-letter { float: none !important; font-size: inherit !important; line-height: inherit !important; margin: 0 !important; padding: 0 !important; text-shadow: none !important; }' : ''}
     html.tree-fxl body img, html.tree-fxl body svg {
       width: 100% !important; height: auto !important; max-width: 100% !important; max-height: none !important; object-fit: contain;
     }
   `;
 }
+// Phông Literata đi kèm app (fonts/literata, giấy phép SIL OFL): chỉ phần chữ Latinh + tiếng Việt, 4 kiểu
+const LITERATA_CSS = ['normal', 'italic'].flatMap((st) => [400, 700].flatMap((w) => [
+  ['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
+  ['vietnamese', 'U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB'],
+].map(([sub, range]) => `@font-face { font-family: 'Literata'; font-style: ${st}; font-weight: ${w}; font-display: block;
+  src: url(${new URL(`fonts/literata/literata-${sub}-${w}-${st}.woff2`, location.href).href}) format('woff2'); unicode-range: ${range}; }`))).join('\n');
+
 // Sách lậu/sách chuyển đổi hay có: dấu nguồn ("DTV-EBOOK") chữ cực to trong khung, chữ cái đầu đoạn thả xuống
 // (span float, chữ to gấp 3–4 lần). Trên điện thoại chúng vỡ chữ / để khoảng trống lớn → đưa về cỡ chữ thường.
 function tameDecorations(doc, win) {
@@ -1568,7 +1582,7 @@ function tameDecorations(doc, win) {
       if (txt.length <= 2 && /^(SPAN|B|STRONG|I|EM|FONT|BIG|A)$/.test(el.tagName) && (floated || fs > parentFs * 1.5)) { el.classList.add('tree-deco'); continue; }
       // Dòng chữ trang trí rất to (không phải tiêu đề)
       if (fs > base * 1.9 && !/^(H\d)$/.test(el.tagName)) {
-        el.classList.add(/^(DIV|P)$/.test(el.tagName) ? 'tree-deco-box' : 'tree-deco');
+        el.classList.add(/^(DIV|P)$/.test(el.tagName) ? 'tree-deco-box' : 'tree-deco', 'tree-deco-small');
       }
     }
   } catch { /* bỏ qua */ }
@@ -1585,36 +1599,35 @@ function fitH(contents) {
 
 // Lõi xếp chữ (js/typeset.js): tự chọn chỗ xuống dòng cho mọi đoạn căn đều, như sách in.
 // Tiếng Anh vẫn để trình duyệt ngắt từ có gạch nối; chữ Hán/Nhật/Hàn/Thái không dùng dấu cách → trình duyệt tự xếp.
-// Khoảng cách chữ gốc hẹp lại một chút (như sách in cho phép co khoảng trắng ~20%): mỗi dòng chứa thêm được chữ,
+// Khoảng cách chữ gốc hẹp lại một chút (như sách in cho phép co khoảng trắng ~10%): mỗi dòng chứa thêm được chữ,
 // nên khi căn đều 2 lề khoảng trắng không bị kéo giãn quá to (nhất là màn hình điện thoại, chữ to: 4–6 chữ/dòng).
-const WORD_TIGHT = -0.05;
+const WORD_TIGHT = -0.025;
 const useTypeset = (lang) => settings.typeset !== false && !/^(en|zh|ja|ko|th|lo|km|my)\b/.test(lang || '');
 function typeset(contents) {
   const doc = contents.document;
+  if (!doc.defaultView) return;
   const lang = (doc.documentElement.getAttribute('lang') || '').toLowerCase();
   if (settings.justify === false || !useTypeset(lang) || doc.documentElement.classList.contains('tree-fxl')
     || doc.documentElement.classList.contains('tree-imgpage')) return;
-  const run = () => {
+  try {
+    const st = typesetDocument(doc, contents.window);
+    if (st.ms > 250) console.info('Xếp chữ chương', st); // theo dõi máy chậm
+  } catch (e) { logError(e, 'typeset'); }
+}
+// Phải đo/xếp bằng đúng phông: phông (của sách hoặc Literata) chưa tải xong thì đợi (tối đa 2 giây) rồi mới xếp.
+// Trang đã hiện trước khi phông tải xong → chữ đổi cỡ, số trang đổi → báo epub.js đo lại và giữ đúng chỗ đang mở.
+function afterFonts(contents) {
+  const doc = contents.document;
+  void doc.body?.offsetHeight; // dàn trang 1 lần → trình duyệt bắt đầu tải các phông đang dùng
+  if (!doc.fonts || doc.fonts.status === 'loaded') { typeset(contents); return; }
+  Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 2000))]).then(() => {
     if (!doc.defaultView) return;
-    try {
-      const st = typesetDocument(doc, contents.window);
-      if (st.ms > 250) console.info('Xếp chữ chương', st); // theo dõi máy chậm
-      // Phông sách tải xong sau khi trang đã hiện: số trang của chương có thể đổi → báo epub.js đo lại
-      if (late) {
-        doc.documentElement.dataset.treeVer = String(++curlVer);
-        contents.expand?.();
-        // Vừa mở sách, chưa lật trang nào → giữ đúng chỗ đang đọc sau khi chữ được xếp lại
-        if (!R.movedSinceOpen && st.done && R.rendition) setTimeout(() => keepPosition(R.rendition, R.line || R.cfi), 50);
-      }
-    } catch (e) { logError(e, 'typeset'); }
-  };
-  let late = false;
-  // Phải đo bằng đúng phông của sách: phông nhúng chưa tải xong thì đợi (tối đa 2 giây) rồi mới xếp
-  if (!doc.fonts || doc.fonts.status === 'loaded') run();
-  else {
-    late = true;
-    Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 2000))]).then(run);
-  }
+    typeset(contents);
+    doc.documentElement.dataset.treeVer = String(++curlVer);
+    contents.expand?.();
+    const r = R.rendition, target = R.openTarget;
+    if (r && target) setTimeout(() => { if (R.openTarget === target) keepPosition(r, target); }, 60);
+  });
 }
 
 function applyChrome() {
@@ -2164,6 +2177,7 @@ function curlAnimate(st, from, to, ms, lift = 0) {
 }
 // Bắt đầu 1 lần lật giấy (cho cả bấm/chạm lẫn kéo tay). Trả về phiên { dir, set(t), end(commit) } hoặc null
 function curlBegin(dir) {
+  R.openTarget = null;
   const p = pager();
   if (!p) return null;
   const { c, delta } = p;
@@ -2250,6 +2264,7 @@ function slideIn(dir) {
 
 // dir = 1: trang sau, -1: trang trước. fromScroll: vị trí trang lúc bắt đầu kéo; shift: độ lệch hiện tại do kéo.
 async function turn(dir, fromScroll, shift = 0, v = 0) {
+  R.openTarget = null;
   if (R.kind === 'pdf') return R.pdf?.turn(dir);
   if (!R.rendition) return;
   finishSlide();
