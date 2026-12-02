@@ -44,7 +44,7 @@ const IGNORED = [/ERR_FAILED/, /Failed to load resource/, /net::/, /unload is no
 const realErrors = (errs) => errs.filter((e) => !IGNORED.some((re) => re.test(e)));
 
 // Tạo một tệp EPUB 3 chương, mỗi chương đủ dài để có nhiều trang
-async function makeEpub({ title = 'Sách kiểm thử', chapters = 3, paras = 60 } = {}) {
+async function makeEpub({ title = 'Sách kiểm thử', chapters = 3, paras = 60, texts = null } = {}) {
   const zip = new JSZip();
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   zip.file('META-INF/container.xml', `<?xml version="1.0"?>
@@ -53,7 +53,7 @@ async function makeEpub({ title = 'Sách kiểm thử', chapters = 3, paras = 60
 </container>`);
   const items = []; const spine = []; const nav = [];
   for (let c = 1; c <= chapters; c++) {
-    const body = Array.from({ length: paras }, (_, p) =>
+    const body = texts ? texts.map((t, p) => `<p id="c${c}p${p + 1}">${t}</p>`).join('\n') : Array.from({ length: paras }, (_, p) =>
       `<p id="c${c}p${p + 1}">Chương ${c}, đoạn ${p + 1}. Hôm nay trời đẹp, tôi ngồi đọc sách dưới gốc cây đa đầu làng. `
       + 'Gió thổi nhẹ qua những tán lá, mang theo mùi lúa chín thơm ngát khắp cánh đồng quê hương yêu dấu.</p>').join('\n');
     zip.file(`OEBPS/ch${c}.xhtml`, `<?xml version="1.0" encoding="utf-8"?>

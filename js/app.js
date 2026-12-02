@@ -11,10 +11,11 @@ import {
   googleVoices, GOOGLE_DEFAULT_VOICE, AiSpeaker, AI_VOICES, AI_DEFAULT_VOICE, aiDownload, aiVoiceStored,
   aiWarmup, stream, aiPrefetch, aiPrefetchStop, aiCacheInfo, aiCacheClear, aiStats,
 } from './read-aloud.js';
+import { typesetDocument, plainText } from './typeset.js';
 
 /* global ePub */
-const APP_VERSION = '2.28';
-const APP_BUILD = 81; // phải trùng số trong CACHE của sw.js ('epub-reader-v81') — tăng mỗi lần phát hành
+const APP_VERSION = '2.29';
+const APP_BUILD = 82; // phải trùng số trong CACHE của sw.js ('epub-reader-v82') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -91,7 +92,7 @@ if (!deviceId) { deviceId = Math.random().toString(36).slice(2) + Date.now().toS
 let deviceName = lsGet('deviceName', guessDeviceName());
 
 const settings = Object.assign(
-  { fontSize: 100, lineHeight: 1.5, fontFamily: '', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, pageAnim3d: 1 },
+  { fontSize: 100, lineHeight: 1.5, fontFamily: '', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, pageAnim3d: 1 },
   lsGet('settings', {}),
 );
 const saveSettings = () => lsSet('settings', settings);
@@ -1328,8 +1329,17 @@ async function createRendition(cfi) {
     const orig = m.updateLayout.bind(m);
     m.updateLayout = (...args) => { const r = orig(...args); m.settings.offset = look; return r; };
     m.settings.offset = look;
+    // Đang lật / đang kéo trang: hoãn việc nạp chương kế (dựng iframe, xếp chữ… rất nặng) tới khi lật xong
+    // → ngón tay và hiệu ứng không bị khựng giữa chừng
+    if (typeof m.check === 'function') {
+      const check = m.check.bind(m);
+      m.check = (...a) => {
+        if (turnBusy()) { pendingCheck = () => { if (R.rendition === rendition) check(...a); }; return Promise.resolve(); }
+        return check(...a);
+      };
+    }
   }).catch(() => {});
-  rendition.hooks.content.register((contents) => { normalizeText(contents.document); injectStyle(contents); });
+  rendition.hooks.content.register((contents) => { normalizeText(contents.document); injectStyle(contents); typeset(contents); });
   rendition.on('relocated', onRelocated);
   rendition.on('rendered', () => curlPrepAll()); // chương kế/trước vừa nạp sẵn → dựng luôn bản sao lật giấy
   rendition.on('click', onFrameClick);
@@ -1346,9 +1356,24 @@ async function createRendition(cfi) {
     logError(e, 'display-cfi');
     await rendition.display();
   }
+  // epub.js tính trang chứa vị trí cần mở TRƯỚC khi app chèn kiểu chữ (giãn dòng, cỡ chữ) và xếp chữ cho chương
+  // → có thể mở lệch vài trang về trước. Kiểm tra lại; lệch thì nhảy lại đúng trang (lúc này chương đã dàn xong).
+  if (cfi) await keepPosition(rendition, cfi);
   // Nạp sẵn chương kế ngay khi mở (epub.js chỉ tự kiểm tra khi có cuộn trang)
   setTimeout(() => { try { if (R.rendition === rendition) rendition.manager?.check?.(); } catch { /* bỏ qua */ } }, 400);
   if (ttsRestartAfterRender) { ttsRestartAfterRender = false; setTimeout(ttsStart, 300); }
+}
+
+// Trang đang hiện có chứa vị trí `target` (CFI) không? Không thì hiện lại đúng trang chứa nó.
+async function keepPosition(rendition, target) {
+  if (!target || /^page:/.test(target) || R.rendition !== rendition) return;
+  try {
+    const loc = rendition.currentLocation?.() || rendition.location;
+    const st = loc?.start?.cfi, en = loc?.end?.cfi;
+    if (st && en && cfiCmp(st, target) <= 0 && cfiCmp(target, en) <= 0) return;
+    if (!R.movedSinceOpen) R.skipNextSave = true; // chỉ là sửa chỗ mở, không tính là "đã đọc tới đây"
+    await rendition.display(target);
+  } catch { /* bỏ qua */ }
 }
 
 // Không cho mã trong sách chạy (sách có thể chứa <script> hoặc onclick=...):
@@ -1440,6 +1465,7 @@ function injectStyle(contents) {
   doc.documentElement.dataset.treeVer = String(++curlVer);
   style.textContent = `
     ${justify ? `[data-tj="1"] { text-align: justify !important; text-wrap: pretty; ${hyph} }` : ''}
+    ${justify && useTypeset(lang) ? '[data-tj="1"] { text-wrap: wrap !important; hyphens: manual !important; -webkit-hyphens: manual !important; text-align-last: auto !important; }' : ''}
     html { font-size: ${settings.fontSize}% !important; background: ${t.bg} !important; touch-action: ${settings.flow === 'paginated' ? 'none' : 'pan-y'}; -webkit-tap-highlight-color: transparent; }
     body { font-size: ${bodyFs}px !important; background: ${t.bg} !important; color: ${t.fg} !important; -webkit-text-size-adjust: none; }
     p, li, blockquote, dd, dt, td, div { line-height: ${settings.lineHeight} !important; }
@@ -1505,6 +1531,37 @@ function fitH(contents) {
   } catch { return 600; }
 }
 
+// Lõi xếp chữ (js/typeset.js): tự chọn chỗ xuống dòng cho mọi đoạn căn đều, như sách in.
+// Tiếng Anh vẫn để trình duyệt ngắt từ có gạch nối; chữ Hán/Nhật/Hàn/Thái không dùng dấu cách → trình duyệt tự xếp.
+const useTypeset = (lang) => settings.typeset !== false && !/^(en|zh|ja|ko|th|lo|km|my)\b/.test(lang || '');
+function typeset(contents) {
+  const doc = contents.document;
+  const lang = (doc.documentElement.getAttribute('lang') || '').toLowerCase();
+  if (settings.justify === false || !useTypeset(lang) || doc.documentElement.classList.contains('tree-fxl')
+    || doc.documentElement.classList.contains('tree-imgpage')) return;
+  const run = () => {
+    if (!doc.defaultView) return;
+    try {
+      const st = typesetDocument(doc, contents.window);
+      if (st.ms > 250) console.info('Xếp chữ chương', st); // theo dõi máy chậm
+      // Phông sách tải xong sau khi trang đã hiện: số trang của chương có thể đổi → báo epub.js đo lại
+      if (late) {
+        doc.documentElement.dataset.treeVer = String(++curlVer);
+        contents.expand?.();
+        // Vừa mở sách, chưa lật trang nào → giữ đúng chỗ đang đọc sau khi chữ được xếp lại
+        if (!R.movedSinceOpen && st.done && R.rendition) setTimeout(() => keepPosition(R.rendition, R.line || R.cfi), 50);
+      }
+    } catch (e) { logError(e, 'typeset'); }
+  };
+  let late = false;
+  // Phải đo bằng đúng phông của sách: phông nhúng chưa tải xong thì đợi (tối đa 2 giây) rồi mới xếp
+  if (!doc.fonts || doc.fonts.status === 'loaded') run();
+  else {
+    late = true;
+    Promise.race([doc.fonts.ready, new Promise((r) => setTimeout(r, 2000))]).then(run);
+  }
+}
+
 function applyChrome() {
   document.body.dataset.theme = settings.theme;
   $('reader').classList.toggle('paginated', settings.flow === 'paginated');
@@ -1523,6 +1580,8 @@ function applyChrome() {
   $('startView').value = settings.startView;
   $('spreadMode').value = settings.spread;
   $('justifyMode').value = settings.justify === false ? 'off' : 'on';
+  $('typesetMode').value = settings.typeset === false ? 'off' : 'on';
+  $('typesetRow').hidden = settings.justify === false;
   $('spreadRow').hidden = settings.flow !== 'paginated';
   // 1 trang: khung chữ vừa phải, đặt giữa màn hình (không trải dài hết màn hình rộng)
   document.body.classList.toggle('single-page', settings.spread !== 'double');
@@ -1780,6 +1839,27 @@ function pager() {
 // là dịch chuyển (transform) phần tử trang bằng GPU.
 // Có thể có nhiều chương đang nạp cạnh nhau (chế độ continuous) → dịch chuyển tất cả cùng lúc
 const pageEls = () => [...(R.rendition?.manager?.container?.querySelectorAll('.epub-view') || [])];
+// Đang có hiệu ứng lật hoặc ngón tay đang kéo trang
+let animating = 0;
+let pendingCheck = null;
+const turnBusy = () => animating > 0 || !!drag?.active;
+function flushCheck() {
+  if (turnBusy() || !pendingCheck) return;
+  const f = pendingCheck; pendingCheck = null;
+  setTimeout(() => { if (!turnBusy()) f(); else pendingCheck ||= f; }, 40);
+}
+async function busy(p) {
+  animating++;
+  try { return await p; } finally { animating--; flushCheck(); }
+}
+// Vận tốc ngón tay (px/ms) tính trên ~100 ms cuối (ổn định hơn chỉ lấy 2 lần chạm cuối, vốn rất nhiễu)
+function trackV(s, x) {
+  const now = performance.now();
+  (s.samples ||= []).push([x, now]);
+  while (s.samples.length > 2 && now - s.samples[0][1] > 100) s.samples.shift();
+  const [x0, t0] = s.samples[0];
+  s.v = now - t0 > 0 ? (x - x0) / (now - t0) : 0;
+}
 const EASE = 'cubic-bezier(.25,.8,.25,1)';
 let slideAnims = [];
 const finishSlide = () => { slideAnims.forEach((a) => a.finish()); slideAnims = []; };
@@ -1921,11 +2001,6 @@ function curlEnsure(src) {
   return c;
 }
 
-// Ma trận 2D [a,b,c,d,e,f] như CSS matrix(); mul(A,B) = áp B trước rồi A
-const mMul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
-  A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
-const mInv = ([a, b, c, d, e, f]) => { const det = a * d - b * c; return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]; };
-const mCss = (m) => `matrix(${m.map((v) => v.toFixed(4)).join(',')})`;
 // Chuẩn bị 1 lần mỗi lượt lật: kích thước + phần tử (khỏi đọc bố cục trong từng khung hình)
 function curlState(layer) {
   const W = layer.clientWidth, H = layer.clientHeight;
@@ -1940,11 +2015,14 @@ function curlState(layer) {
   for (const g of [st.shade, st.gloss]) Object.assign(g.style, { width: `${B}px`, height: `${L}px` });
   return st;
 }
-// Vẽ trạng thái lật ở tiến độ t (0 = phẳng, 1 = đã lật hết sang trái); lift: độ nhấc góc lên (theo tay kéo)
-function curlRender(st, t, lift = 0) {
-  const { W, H, S, L } = st;
+// Tính hình học của 1 khung hình lật ở tiến độ t (0 = phẳng, 1 = đã lật hết sang trái); lift: độ nhấc góc (theo tay kéo).
+// Mọi phép biến đổi viết dưới dạng chuỗi translate/rotate/scale CÙNG CẤU TRÚC ở mọi khung hình (không dùng matrix()):
+// nhờ vậy trình duyệt nội suy được từng tham số (góc, toạ độ) giữa 2 khung hình → giao hiệu ứng cho GPU chạy
+// (Web Animations) mà vẫn đúng hình, iPhone ProMotion lật ở 120 khung hình/giây, không phụ thuộc luồng chính.
+function curlFrame(st, t, lift = 0) {
+  const { W, H, S, L, B } = st;
   // Cả mép phải của trang lật sang trái, nếp gấp chạy suốt từ mép dưới lên mép trên màn hình (như Apple Books);
-  // góc dưới chỉ nhấc rất nhẹ (6%) để phần dưới đi trước một chút. Kéo tay lên/xuống → góc nhấc theo ngón tay.
+  // góc dưới chỉ nhấc rất nhẹ để phần dưới đi trước một chút. Kéo tay lên/xuống → góc nhấc theo ngón tay.
   // Độ nghiêng của nếp gấp tính theo bề ngang (không theo chiều cao): mép dưới chỉ đi trước mép trên ~12% bề ngang,
   // nên trên màn hình điện thoại (cao gấp đôi ngang) phần trên trang cũng lật gần cùng lúc với phần dưới.
   const lean = 0.12 * W * Math.sin(Math.PI * Math.min(1, t));
@@ -1953,49 +2031,79 @@ function curlRender(st, t, lift = 0) {
   const len = Math.hypot(nx, ny);
   if (len < 0.5) { nx = 0.96; ny = 0.28; Px = W + 2; Py = H + 2; } // chưa gấp: nếp gấp nằm ngoài góc trang
   else { nx /= len; ny /= len; Px = (W + Mx) / 2; Py = (H + My) / 2; }
-  const F = [nx, ny, -ny, nx, Px, Py];                   // hệ toạ độ nếp gấp: trục x = pháp tuyến n (hướng về góc trang)
-  const clip = mMul(F, [1, 0, 0, 1, -S, -S / 2]);       // khung cắt nằm phía trang phẳng, mép phải = nếp gấp
-  const inv = mInv(clip);
-  const k = 2 * (Px * nx + Py * ny);
-  const refl = [1 - 2 * nx * nx, -2 * nx * ny, -2 * nx * ny, 1 - 2 * ny * ny, k * nx, k * ny]; // phản chiếu qua nếp gấp
-  const band = mMul(F, [1, 0, 0, 1, 0, -L / 2]);        // dải dọc nếp gấp, toả về phía góc trang
-  st.clip.style.transform = mCss(clip);
-  st.front.style.transform = mCss(inv);
-  // 3D: tờ giấy đang dựng lên nhìn từ trên xuống bị "co" theo phương vuông góc nếp gấp (phối cảnh),
-  // co nhiều nhất khi giấy đứng thẳng giữa chừng; phần trang phẳng sát nếp gấp tối dần như mặt giấy cong xuống.
-  let backM = refl;
-  if (st.c3d && len >= 0.5) {
-    const lift3d = Math.sin(Math.PI * Math.min(1, t));
-    const c = 1 - 0.22 * lift3d;                        // hệ số co theo pháp tuyến n
-    const sc = [1 - (1 - c) * nx * nx, -(1 - c) * nx * ny, -(1 - c) * nx * ny, 1 - (1 - c) * ny * ny];
-    const fix = [Px - (sc[0] * Px + sc[2] * Py), Py - (sc[1] * Px + sc[3] * Py)]; // giữ nếp gấp đứng yên
-    backM = mMul([...sc, ...fix], refl);
-    st.bend.style.transform = mCss(mMul(F, [1, 0, 0, 1, -st.B * 1.3, -L / 2]));
-    st.bend.style.opacity = Math.min(1, lift3d * 1.4);
-  } else if (st.bend) st.bend.style.opacity = 0;
-  st.back.style.transform = mCss(mMul(inv, backM));
-  st.gloss.style.transform = mCss(band);
-  st.shade.style.transform = mCss(band);
-  // Bóng mạnh nhất khi trang đang dựng đứng giữa chừng, nhạt dần lúc gần phẳng
-  st.shade.style.opacity = len < 0.5 ? 0 : Math.min(1, Math.sin(Math.PI * Math.min(1, t)) * 1.6 + 0.2);
+  const th = Math.atan2(ny, nx);                         // hướng pháp tuyến nếp gấp (về phía góc trang)
+  const up = Math.sin(Math.PI * Math.min(1, t));        // giấy dựng đứng nhất ở giữa chừng
+  // 3D: tờ giấy đang dựng lên nhìn từ trên xuống bị "co" theo phương vuông góc nếp gấp (phối cảnh)
+  const c3 = st.c3d && len >= 0.5 ? 1 - 0.22 * up : 1;
+  const f = (v) => v.toFixed(3);
+  const at = `translate(${f(Px)}px,${f(Py)}px) rotate(${f(th)}rad)`;
+  return {
+    clip: `${at} translate(${f(-S)}px,${f(-S / 2)}px)`,                                   // phía trang phẳng; mép phải = nếp gấp
+    front: `translate(${f(S)}px,${f(S / 2)}px) rotate(${f(-th)}rad) translate(${f(-Px)}px,${f(-Py)}px)`, // = nghịch đảo khung cắt
+    back: `translate(${f(S)}px,${f(S / 2)}px) scale(${f(-c3)},1) rotate(${f(-th)}rad) translate(${f(-Px)}px,${f(-Py)}px)`, // phản chiếu qua nếp gấp
+    band: `${at} translate(0px,${f(-L / 2)}px)`,                                          // dải dọc nếp gấp, toả về phía góc
+    bend: `${at} translate(${f(-B * 1.3)}px,${f(-L / 2)}px)`,
+    // Bóng mạnh nhất khi trang đang dựng đứng giữa chừng, nhạt dần lúc gần phẳng
+    shadeO: len < 0.5 ? 0 : Math.min(1, up * 1.6 + 0.2),
+    bendO: st.c3d && len >= 0.5 ? Math.min(1, up * 1.4) : 0,
+  };
+}
+function curlRender(st, t, lift = 0) {
+  const k = curlFrame(st, t, lift);
+  st.clip.style.transform = k.clip;
+  st.front.style.transform = k.front;
+  st.back.style.transform = k.back;
+  st.gloss.style.transform = k.band;
+  st.shade.style.transform = k.band;
+  st.shade.style.opacity = k.shadeO;
+  if (st.bend) { st.bend.style.transform = k.bend; st.bend.style.opacity = k.bendO; }
 }
 let curlFinish = null;   // đang lật dở mà lật tiếp → hoàn tất ngay lần đang chạy
 const finishCurl = () => curlFinish?.();
 const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
-function curlAnimate(layer, from, to, ms, lift = 0) {
+// Chạy hiệu ứng từ tiến độ `from` tới `to` trong `ms` mili-giây.
+// Tính sẵn các khung hình rồi giao cho Web Animations (chạy trên GPU/luồng ghép hình): dù lúc đó app đang bận
+// (epub.js nạp chương kế, lưu tiến độ…) trang vẫn lật mượt; iPhone ProMotion chạy 120 Hz (requestAnimationFrame
+// trên Safari chỉ 60 Hz). Máy không có Web Animations: vẽ từng khung hình như cũ.
+function curlAnimate(st, from, to, ms, lift = 0) {
+  // Bấm/chạm: tăng tốc rồi chậm dần; thả tay giữa chừng: đi tiếp theo đà ngón tay rồi chậm dần
+  const ease = from === 0 || from === 1 ? (x) => 1 - Math.pow(1 - x, 2.4) : (x) => 1 - Math.pow(1 - x, 3);
+  if (!st.clip.animate) {
+    return new Promise((resolve) => {
+      const t0 = performance.now();
+      let stopped = false;
+      const step = (now) => {
+        if (stopped) return;
+        const k = Math.min(1, (now - t0) / ms);
+        curlRender(st, from + (to - from) * ease(k), lift * (1 - ease(k)));
+        if (k < 1) requestAnimationFrame(step); else resolve(true);
+      };
+      requestAnimationFrame(step);
+      curlAnimate.stop = () => { stopped = true; resolve(false); };
+    });
+  }
+  const n = Math.max(8, Math.ceil(ms / 16));             // 1 mẫu mỗi ~16 ms; GPU nội suy phần giữa
+  const frames = [];
+  for (let i = 0; i <= n; i++) { const e = ease(i / n); frames.push(curlFrame(st, from + (to - from) * e, lift * (1 - e))); }
+  const opt = { duration: ms, easing: 'linear', fill: 'forwards' };
+  const tr = (key) => frames.map((k) => ({ transform: k[key] }));
+  const anims = [
+    st.clip.animate(tr('clip'), opt), st.front.animate(tr('front'), opt), st.back.animate(tr('back'), opt),
+    st.gloss.animate(tr('band'), opt),
+    st.shade.animate(frames.map((k) => ({ transform: k.band, opacity: k.shadeO })), opt),
+  ];
+  if (st.bend) anims.push(st.bend.animate(frames.map((k) => ({ transform: k.bend, opacity: k.bendO })), opt));
   return new Promise((resolve) => {
-    const t0 = performance.now();
-    let stopped = false;
-    // Bấm/chạm: tăng tốc rồi chậm dần; thả tay giữa chừng: đi tiếp theo đà ngón tay rồi chậm dần
-    const ease = from === 0 || from === 1 ? (x) => 1 - Math.pow(1 - x, 2.4) : (x) => 1 - Math.pow(1 - x, 3);
-    const step = (now) => {
-      if (stopped) return;
-      const k = Math.min(1, (now - t0) / ms);
-      curlRender(layer, from + (to - from) * ease(k), lift * (1 - ease(k)));
-      if (k < 1) requestAnimationFrame(step); else resolve(true);
+    let over = false;
+    const end = (ok) => {
+      if (over) return;
+      over = true;
+      curlRender(st, to, 0); // ghi trạng thái cuối vào style rồi mới bỏ hiệu ứng → không chớp
+      anims.forEach((a) => a.cancel());
+      resolve(ok);
     };
-    requestAnimationFrame(step);
-    curlAnimate.stop = () => { stopped = true; resolve(false); };
+    anims[0].finished.then(() => end(true), () => end(false));
+    curlAnimate.stop = () => end(false);
   });
 }
 // Bắt đầu 1 lần lật giấy (cho cả bấm/chạm lẫn kéo tay). Trả về phiên { dir, set(t), end(commit) } hoặc null
@@ -2041,7 +2149,7 @@ function curlBegin(dir) {
       const dist = Math.abs(to - s.t);
       const speed = Math.abs(v);
       const ms = Math.round(Math.max(140, Math.min(340, speed > 0.3 ? (dist * st.W) / (speed * 1.1) : 120 + 220 * dist)));
-      await curlAnimate(st, s.t, to, ms, lift);
+      await busy(curlAnimate(st, s.t, to, ms, lift));
       s.done(commit);
     },
     done(commit) {
@@ -2085,7 +2193,7 @@ function slideIn(dir) {
 }
 
 // dir = 1: trang sau, -1: trang trước. fromScroll: vị trí trang lúc bắt đầu kéo; shift: độ lệch hiện tại do kéo.
-async function turn(dir, fromScroll, shift = 0) {
+async function turn(dir, fromScroll, shift = 0, v = 0) {
   if (R.kind === 'pdf') return R.pdf?.turn(dir);
   if (!R.rendition) return;
   finishSlide();
@@ -2105,11 +2213,14 @@ async function turn(dir, fromScroll, shift = 0) {
     // (nạp sẵn chương kế, cập nhật vị trí). Sau khi trượt xong vẫn yêu cầu báo vị trí cho chắc.
     R.rendition.manager.ignore = false;
     c.scrollLeft = start + dir * delta;
-    await animShift(shift + dir * delta, 0, 320);
+    // Vuốt mạnh → trang chạy nhanh theo đà tay; chạm/bấm → 0,32 giây
+    const rest = Math.abs(shift + dir * delta);
+    const ms = Math.abs(v) > 0.3 ? Math.round(Math.max(160, Math.min(320, rest / (Math.abs(v) * 1.2)))) : 320;
+    await busy(animShift(shift + dir * delta, 0, ms));
     R.rendition?.reportLocation();
   } else {
     // Chương kế chưa kịp nạp: cho trang cũ trượt ra, rồi chương mới trượt vào
-    await animShift(shift, -dir * c.offsetWidth, 240);
+    await busy(animShift(shift, -dir * c.offsetWidth, 240));
     await go();
     setShift(0);
     slideIn(dir);
@@ -2124,7 +2235,7 @@ function dragStart(x, y) {
   finishSlide();
   finishCurl();
   const p = pager();
-  drag = { x, y, time: Date.now(), scroll: p ? p.c.scrollLeft : 0, active: false, shift: 0, lastX: x, lastT: Date.now(), v: 0 };
+  drag = { x, y, time: Date.now(), scroll: p ? p.c.scrollLeft : 0, active: false, shift: 0, v: 0, samples: [[x, performance.now()]] };
 }
 function dragMove(x, y) {
   const s = drag;
@@ -2137,10 +2248,9 @@ function dragMove(x, y) {
     else return;
   }
   const max = p.c.scrollWidth - p.c.offsetWidth;
+  trackV(s, x);
   if (isCurl()) { // lật giấy: góc trang gấp theo ngón tay
     const now = Date.now();
-    s.v = (x - s.lastX) / Math.max(1, now - s.lastT);
-    s.lastX = x; s.lastT = now;
     if (!s.curl && !s.noCurl) {
       s.curl = curlBegin(dx < 0 ? 1 : -1);
       s.curlTry ||= now;
@@ -2156,23 +2266,26 @@ function dragMove(x, y) {
   // Ở đầu/cuối chương không còn trang bên cạnh → kéo có lực cản
   const atEdge = (dx > 0 && s.scroll <= 1) || (dx < 0 && s.scroll >= max - 1);
   s.shift = atEdge ? dx / 3 : dx;
-  setShift(s.shift);
-  const now = Date.now();
-  s.v = (x - s.lastX) / Math.max(1, now - s.lastT);
-  s.lastX = x; s.lastT = now;
+  // Gộp các lần di tay trong 1 khung hình → mỗi khung hình chỉ dời trang 1 lần
+  if (!s.raf) s.raf = requestAnimationFrame(() => { s.raf = 0; if (drag === s) setShift(s.shift); });
 }
 function cancelDrag() {
   const s = drag;
   drag = null;
+  if (s?.raf) cancelAnimationFrame(s.raf);
   if (s?.curl) { s.curl.end(false); return; }
-  if (s?.active) animShift(s.shift, 0, 200);
+  if (s?.active) busy(animShift(s.shift, 0, 200));
+  flushCheck();
 }
 // Trả về 'tap' nếu là một cú chạm, 'done' nếu đã xử lý (lật/kéo), '' nếu bỏ qua.
 function dragEnd(x, y) {
   const s = drag;
   drag = null;
   if (!s) return '';
+  if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
+  if (s.active) trackV(s, x);
   const dx = x - s.x, dy = y - s.y, dt = Date.now() - s.time;
+  flushCheck();
   const p = pager();
   if (s.curl) { // đang gấp giấy theo tay: đủ xa hoặc vuốt nhanh đúng chiều → lật hẳn, không thì trả về
     const fling = Math.abs(s.v) > 0.35 && Math.sign(-s.v) === s.curl.dir;
@@ -2183,8 +2296,8 @@ function dragEnd(x, y) {
   }
   if (s.active && p) {
     const fling = Math.abs(s.v) > 0.35;
-    if (fling || Math.abs(dx) > p.c.offsetWidth * 0.18) turn((fling ? s.v : dx) < 0 ? 1 : -1, s.scroll, s.shift);
-    else animShift(s.shift, 0, 200); // chưa đủ xa → trượt về chỗ cũ
+    if (fling || Math.abs(dx) > p.c.offsetWidth * 0.18) turn((fling ? s.v : dx) < 0 ? 1 : -1, s.scroll, s.shift, s.v);
+    else busy(animShift(s.shift, 0, 200)); // chưa đủ xa → trượt về chỗ cũ
     return 'done';
   }
   if (settings.flow === 'paginated' && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) && dt < 1000) {
@@ -2481,7 +2594,7 @@ function epubSegments(contents, startNode, startOffset) {
       if (startNode && segs.length === 0) {
         try { if (range.comparePoint(startNode, startOffset || 0) > 0) continue; } catch { /* giữ câu */ }
       }
-      segs.push({ text: full.slice(s, e).trim().normalize('NFC'), range, contents });
+      segs.push({ text: plainText(full.slice(s, e)).trim().normalize('NFC'), range, contents });
     }
     if (segs.length > first) segs[segs.length - 1].paraEnd = true;
   }
@@ -2795,6 +2908,7 @@ $('btnErrLog').onclick = async () => {
 $('btnSettings').addEventListener('click', updateErrBtn);
 $('statsClose').onclick = () => $('statsDialog').close();
 $('justifyMode').onchange = (e) => changeSetting({ justify: e.target.value === 'on' });
+$('typesetMode').onchange = (e) => changeSetting({ typeset: e.target.value === 'on' });
 /* ----- Android toàn màn hình: thanh trạng thái của máy bị ẩn → app tự hiện đồng hồ + % pin ở mép trên ----- */
 // (trình duyệt không cho app web đọc sóng điện thoại / wifi, nên chỉ có giờ và pin)
 const wantSysbar = () => (/Android/i.test(navigator.userAgent) && matchMedia('(display-mode: fullscreen)').matches)
