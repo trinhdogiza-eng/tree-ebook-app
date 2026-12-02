@@ -14,8 +14,8 @@ import {
 import { typesetDocument, plainText } from './typeset.js';
 
 /* global ePub */
-const APP_VERSION = '2.31';
-const APP_BUILD = 84; // phải trùng số trong CACHE của sw.js ('epub-reader-v84') — tăng mỗi lần phát hành
+const APP_VERSION = '2.32';
+const APP_BUILD = 85; // phải trùng số trong CACHE của sw.js ('epub-reader-v85') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -1489,7 +1489,7 @@ function injectStyle(contents) {
   style.textContent = `
     ${justify ? `[data-tj="1"] { text-align: justify !important; text-wrap: pretty; ${hyph} }` : ''}
     ${justify && useTypeset(lang) ? `[data-tj="1"] { text-wrap: wrap !important; hyphens: manual !important; -webkit-hyphens: manual !important; text-align-last: auto !important; word-spacing: ${WORD_TIGHT}em !important; }` : ''}
-    ${settings.paraStyle !== 'orig' && !fxl ? `:root:root body p[data-tj="1"], :root:root body div[data-tj="1"]:not(.tree-deco-box) { text-indent: 1.5em !important; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+    ${settings.paraStyle !== 'orig' && !fxl ? `:root:root body [data-para="1"]:not(.tree-deco-box) { text-indent: 1.5em !important; margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
       :root:root body .tree-empty { display: none !important; }
       /* Không chừa trống cuối trang: cho phép tách đoạn sang trang sau ở bất kỳ dòng nào (sách hay đặt widows/orphans
          lớn hoặc "không tách đoạn" → trang kết thúc sớm, chỗ cao chỗ thấp) */
@@ -1588,6 +1588,19 @@ function tameDecorations(doc, win) {
     // Đoạn trống chỉ để tạo khoảng cách (<p>&nbsp;</p>, <div><br/></div>) → kiểu "sách in" sẽ ẩn đi
     for (const el of doc.body.querySelectorAll('p, div')) {
       if (!el.textContent.replace(/[\s\u00a0\u200b\u3000]/g, '') && !el.querySelector('img, svg, image, hr, video, iframe, object, table')) el.classList.add('tree-empty');
+    }
+    // <br/> đứng giữa 2 đoạn (ngoài đoạn văn) chỉ để tạo dòng trống → cũng ẩn
+    const isBlock = (n) => n?.nodeType === 1 && /^(P|DIV|BLOCKQUOTE|H[1-6]|UL|OL|LI)$/.test(n.tagName);
+    const sib = (n, dir) => { let x = n[dir]; while (x && x.nodeType === 3 && !x.nodeValue.trim()) x = x[dir]; return x; };
+    for (const br of doc.body.querySelectorAll('br')) {
+      const prev = sib(br, 'previousSibling'), next = sib(br, 'nextSibling');
+      if (isBlock(prev) && (isBlock(next) || next?.nodeName === 'BR' || !next)) br.classList.add('tree-empty');
+    }
+    // Đoạn văn (khối lá có chữ, căn trái/đều) → kiểu "sách in" áp cho chúng, không phụ thuộc cài đặt căn lề
+    for (const el of doc.body.querySelectorAll('p, div:not(:has(p, div, h1, h2, h3, h4, h5, h6, table, ul, ol))')) {
+      if (el.classList.contains('tree-empty') || el.closest('table, li')) continue;
+      const a = win.getComputedStyle(el).textAlign;
+      if (a === 'start' || a === 'left' || a === 'justify' || a === '-webkit-auto') el.dataset.para = '1';
     }
     for (const el of doc.body.querySelectorAll('span, b, strong, i, em, font, big, small, div, p, a, sup')) {
       if (el.closest('h1, h2, h3, h4, h5, h6, table, svg')) continue;
