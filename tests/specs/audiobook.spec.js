@@ -130,3 +130,17 @@ test('tạo sách nói trong máy: tạo MP3 từng chương, lưu trong máy, p
   expect(await page.evaluate(() => window.__ab.ch.local)).toBe(true);
   await page.evaluate(() => window.__ab.stop());
 });
+
+test('tự tạo trước: truyện đang đọc có sẵn giọng VieNeu thì tự tạo vài chương phía trước', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'chỉ cần chạy 1 lần');
+  await page.goto('/');
+  await addBook(page, await makeEpub({ title: 'Tự tạo trước', chapters: 6, paras: 2 }));
+  await page.evaluate(() => {
+    window.__maker.synth = async () => ({ wav: new Float32Array(48000).map((_, i) => 0.3 * Math.sin(i / 10)), sampleRate: 48000 });
+  });
+  // Giả như máy đã tải giọng VieNeu: tự tạo chạy sau khi mở sách
+  await page.evaluate(() => { window.__vnStored = true; });
+  await openFirstBook(page);
+  await page.evaluate(() => window.__autoMake?.(0));
+  await expect.poll(() => page.evaluate(() => window.__R.ab?.chapters.map((c) => c.index).join(',')), { timeout: 30_000 }).toBe('0,1,2,3');
+});
