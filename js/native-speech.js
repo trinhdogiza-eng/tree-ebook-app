@@ -14,6 +14,25 @@ export async function nativeVoices() {
   try { return (await plugin().getVoices()).voices || []; } catch { return []; }
 }
 
+// Giọng đọc chạy trong trang (VieNeu): nhờ máy giữ app chạy khi khoá màn hình + hiện nút trên màn hình khoá.
+// onControl(action): 'pause' | 'play' | 'stop' khi bấm nút trên màn hình khoá / thanh thông báo.
+let holdOn = false; let holdListening = false; let holdControl = null;
+export function nativeHold(state, meta = {}, onControl) {
+  const P = plugin();
+  if (!P?.hold) return;
+  holdControl = onControl || holdControl;
+  if (!holdListening) {
+    holdListening = true;
+    P.addListener('control', ({ action }) => { if (holdOn) holdControl?.(action); });
+  }
+  const on = state !== 'idle';
+  if (!on && !holdOn) return;
+  holdOn = on;
+  const title = meta.album || meta.title || 'Tree Ebook';
+  const artist = meta.title && meta.album ? meta.title : (meta.artist || '');
+  P.hold({ on, playing: state === 'playing', title, artist }).catch?.(() => {});
+}
+
 // Cùng giao diện với các bộ đọc khác: start(provider), pause, resume, stop, refresh, state, current, nowSeg, pendingSegs
 export class NativeSpeaker {
   // opts: getRate(), getVoiceURI(), onSegment(seg), onState(state, ev), getMeta()

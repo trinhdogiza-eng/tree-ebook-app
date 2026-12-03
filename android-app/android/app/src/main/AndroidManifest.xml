@@ -22,6 +22,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Đăng nhập Google/Microsoft bằng Chrome xong thì quay về app qua com.dvttreebook.app://auth?… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.dvttreebook.app" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <service

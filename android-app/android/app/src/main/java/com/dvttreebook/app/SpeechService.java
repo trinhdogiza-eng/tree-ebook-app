@@ -52,6 +52,9 @@ public class SpeechService extends Service {
     private static boolean ttsReady = false;
     private static final List<Runnable> whenReady = new ArrayList<>();
     private static SpeechService self;
+    // "Giữ máy chạy" cho giọng đọc của trang (VieNeu): không dùng TextToSpeech, chỉ giữ app chạy khi khoá máy
+    // và hiện nút trên màn hình khoá; bấm nút thì báo cho trang (sự kiện control).
+    private static boolean external = false;
 
     private MediaSession session;
     private PowerManager.WakeLock wake;
@@ -76,8 +79,25 @@ public class SpeechService extends Service {
         });
     }
 
+    static void hold(boolean on, boolean isPlaying, String t, String a) {
+        main.post(() -> {
+            external = on;
+            if (!on) { playing = false; if (self != null) self.stopSelf(); return; }
+            items.clear(); cur = 0;
+            if (tts != null) tts.stop();
+            playing = isPlaying; title = t; artist = a;
+            if (self != null) self.update();
+        });
+    }
+
     static void control(String what) {
         main.post(() -> {
+            if (external) {
+                if ("stop".equals(what)) { playing = false; external = false; if (self != null) self.stopSelf(); return; }
+                playing = "resume".equals(what);
+                if (self != null) self.update();
+                return;
+            }
             switch (what) {
                 case "pause":
                     if (!playing) return;
