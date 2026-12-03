@@ -602,7 +602,6 @@ const ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/'; //
 
 export const AI_VOICES = {
   'vi_VN-vais1000-medium': { label: 'Giọng AI rõ, tự nhiên', size: '63 MB' },
-  'vi_VN-vivos-x_low': { label: 'Giọng AI nhẹ, nhanh (máy yếu)', size: '28 MB' },
 };
 export const AI_DEFAULT_VOICE = 'vi_VN-vais1000-medium';
 
