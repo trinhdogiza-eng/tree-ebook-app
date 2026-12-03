@@ -38,6 +38,28 @@ const PROVIDERS = {
 const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* bỏ qua */ } };
 const lsDel = (k) => { try { localStorage.removeItem(k); } catch { /* bỏ qua */ } };
+// App Android (Capacitor): Google chặn đăng nhập trong khung web của app → mở trang đăng nhập bằng Chrome (Custom Tab).
+// Đăng nhập xong Google chuyển về app.dvt-treebook.com (state "app_…") → trang app-return.html đưa kết quả về app
+// qua đường dẫn com.dvttreebook.app://auth?… → app nạp lại trang với kết quả đó và xử lý như bình thường.
+const capPlugins = () => (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null);
+const inApp = () => !!capPlugins()?.Browser;
+function goAuth(url) {
+  if (inApp()) return capPlugins().Browser.open({ url, toolbarColor: '#153b2e' });
+  location.assign(url);
+}
+const newState = () => (inApp() ? 'app_' : '') + rand(16);
+export function listenAppReturn() {
+  const App = capPlugins()?.App;
+  if (!App) return;
+  const take = (url) => {
+    if (!url || !url.startsWith('com.dvttreebook.app://auth')) return;
+    const q = url.split('?')[1] || '';
+    try { capPlugins().Browser?.close?.(); } catch { /* Android tự đóng */ }
+    location.replace(`${redirectUri()}?${q}#${q}`);
+  };
+  App.addListener('appUrlOpen', ({ url }) => take(url));
+  App.getLaunchUrl?.().then((r) => take(r?.url)).catch(() => {});
+}
 const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
 
 function rand(n = 32) {
@@ -85,7 +107,7 @@ const announce = () => onUserChange(currentUser());
 /* ---------- đăng nhập ---------- */
 async function startAuth(provider, silent, consent = false) {
   const p = PROVIDERS[provider];
-  const state = rand(16);
+  const state = newState();
   const req = { provider, state, silent: !!silent, email: session?.provider === provider ? session.email : null };
   const params = new URLSearchParams({ client_id: p.clientId(), redirect_uri: redirectUri(), scope: p.scope, state });
   if (provider === 'onedrive') {
@@ -103,7 +125,7 @@ async function startAuth(provider, silent, consent = false) {
   else if (consent) params.set('prompt', 'consent'); // hỏi lại từng quyền (người dùng từng bỏ tick ô Google Drive)
   else if (!req.email) params.set('prompt', 'select_account');
   lsSet(K_AUTH, req);
-  location.assign(`${p.authorize}?${params}`);
+  goAuth(`${p.authorize}?${params}`);
   return new Promise(() => {}); // trang đang chuyển đi
 }
 
@@ -129,7 +151,7 @@ const K_PICKED = 'cloudPicked';        // kết quả chờ app xử lý { ids, 
 // prompt=consent là bắt buộc để Google hiện trang chọn tệp (bỏ đi thì Google chuyển thẳng về app).
 export function startOnePick({ folderId = '' } = {}) {
   const p = PROVIDERS.gdrive;
-  const state = rand(16);
+  const state = newState();
   lsSet(K_ONEPICK, { state, at: Date.now() });
   const params = new URLSearchParams({
     client_id: p.clientId(), redirect_uri: redirectUri(), response_type: 'token',
@@ -141,7 +163,7 @@ export function startOnePick({ folderId = '' } = {}) {
   params.set('mimetypes', ['application/epub+zip', 'application/pdf', 'application/x-mobipocket-ebook', 'application/vnd.amazon.ebook',
     'application/vnd.amazon.mobi8-ebook', 'application/octet-stream', 'application/vnd.google-apps.folder'].join(','));
   if (session?.provider === 'gdrive' && session.email) params.set('login_hint', session.email);
-  location.assign(`${p.authorize}?${params}`);
+  goAuth(`${p.authorize}?${params}`);
   return new Promise(() => {}); // trang đang chuyển đi
 }
 // Lấy (một lần) các tệp vừa chọn ở trang Google → { ids: [...], token } hoặc null
@@ -284,12 +306,15 @@ async function apiOk(url, opts) {
 // Khởi động: xử lý redirect, làm mới phiên nếu cần (tự chuyển trang "im lặng" tối đa 1 lần / 5 phút)
 export async function init(cb) {
   onUserChange = cb;
+  listenAppReturn();
   if (!isConfigured()) { announce(); return false; }
   await handleRedirect();
   if (session && !PROVIDERS[session.provider]?.clientId()) { session = null; saveSession(); }
   if (session) {
     try { await getToken(); } catch {
-      if (canBounce()) return startAuth(session.provider, true);
+      // App Android: không tự mở Chrome lúc khởi động, chỉ báo "Kết nối lại"
+      if (inApp()) needsReconnect = true;
+      else if (canBounce()) return startAuth(session.provider, true);
     }
   }
   announce();

@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tree Ebook</title>
+  <!-- App Android đăng nhập bằng Chrome: Google/Microsoft chuyển về đây với state "app_…" → sang trang đưa kết quả về app -->
+  <script>if (/[?#&]state=app_/.test(location.search + location.hash) && !window.Capacitor) location.replace('app-return.html' + location.search + location.hash);</script>
   <meta name="author" content="Trình Đỗ">
   <meta name="application-name" content="Tree Ebook">
   <meta name="theme-color" content="#ffffff">

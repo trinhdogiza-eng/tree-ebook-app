@@ -20,8 +20,8 @@ import { AudiobookMaker } from './audiobook-maker.js';
 import { NativeSpeaker, nativeTts, nativeVoices } from './native-speech.js';
 
 /* global ePub */
-const APP_VERSION = '2.40';
-const APP_BUILD = 93; // phải trùng số trong CACHE của sw.js ('epub-reader-v93') — tăng mỗi lần phát hành
+const APP_VERSION = '2.41';
+const APP_BUILD = 94; // phải trùng số trong CACHE của sw.js ('epub-reader-v94') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)

@@ -70,3 +70,50 @@ test('web (không phải app): bỏ tab Tệp và các thử nghiệm đọc', a
   }
   expect(realErrors(errors)).toEqual([]);
 });
+
+test('app Android: đăng nhập Google mở bằng Chrome rồi nhận kết quả quay về app', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'giả lập điện thoại Android');
+  const errors = await serveApp(page);
+  await page.route('https://www.googleapis.com/**', (route) => {
+    if (route.request().url().includes('/oauth2/v3/userinfo')) return route.fulfill({ json: { email: 'nguoi@doc.vn' } });
+    return route.fulfill({ json: { files: [] } });
+  });
+  await page.addInitScript(() => {
+    const L = {}; window.__opened = [];
+    window.__appUrl = (url) => (L.appUrlOpen || []).forEach((f) => f({ url }));
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        Browser: { open: async (o) => { window.__opened.push(o.url); }, close: async () => {} },
+        App: { addListener: (ev, f) => { (L[ev] ||= []).push(f); return { remove() {} }; }, getLaunchUrl: async () => ({}) },
+      },
+    };
+  });
+  await page.goto('/');
+  await page.evaluate(() => document.getElementById('btnGDrive').click());
+  await expect.poll(() => page.evaluate(() => window.__opened.length)).toBe(1);
+  const url = new URL(await page.evaluate(() => window.__opened[0]));
+  expect(url.origin).toBe('https://accounts.google.com');
+  const state = url.searchParams.get('state');
+  expect(state).toMatch(/^app_/);
+  expect(page.url()).not.toContain('accounts.google.com'); // trang app không bị chuyển đi
+  // Chrome đưa kết quả về app → app nạp lại trang và lưu phiên đăng nhập
+  await page.evaluate((s) => window.__appUrl(`com.dvttreebook.app://auth?state=${s}&access_token=tok123&expires_in=3600&token_type=Bearer`), state);
+  await page.waitForLoadState('load');
+  await page.waitForFunction(() => !location.search && !location.hash);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cloudSession') || 'null')?.accessToken)).toBe('tok123');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cloudSession')).email)).toBe('nguoi@doc.vn');
+  expect(page.url()).not.toContain('tok123');
+  expect(realErrors(errors)).toEqual([]);
+});
+
+test('trang Google chuyển về (trong Chrome) với state app_ → trang đưa kết quả về app', async ({ page }) => {
+  await serveApp(page);
+  await page.route(/^(intent|com\.dvttreebook\.app):/, (r) => r.abort());
+  await page.goto('/?state=app_abc#access_token=tok9&expires_in=3600');
+  await expect(page).toHaveURL(/app-return\.html/);
+  const href = await page.locator('#back').getAttribute('href');
+  expect(href).toMatch(/^(intent:\/\/|com\.dvttreebook\.app:\/\/)auth\?/);
+  expect(href).toContain('access_token=tok9');
+  expect(href).toContain('state=app_abc');
+});
