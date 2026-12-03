@@ -141,6 +141,8 @@ export async function vieneuPreview(voice, text = VIENEU_SAMPLE) {
 // Bộ đọc sách bằng giọng VieNeu: phát qua luồng âm thanh liền mạch (đọc tiếp được khi khoá màn hình)
 export class VieNeuSpeaker extends CloudSpeaker {
   // opts thêm: getVieNeuVoice()
+  // Tạo trước nhiều câu hơn (các câu chờ lần lượt trong worker): máy tạo kịp thì có dự trữ cho lúc máy bận / tắt màn hình
+  aheadMax = 12;
   synth(text) {
     const rate = this.getRate();
     return vieneuSynth(text, this.getVieNeuVoice()).then((r) => timeStretch(toBuffer(r), rate));
