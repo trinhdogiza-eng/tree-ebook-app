@@ -480,3 +480,9 @@ body[data-theme="dark"] .dock { box-shadow: 0 10px 30px rgba(0, 0, 0, .5), inset
 #curlLayer.c3d .cp-gloss { background: linear-gradient(to right, rgba(0, 0, 0, .28) 0%, rgba(0, 0, 0, .1) 6%, rgba(255, 255, 255, .5) 22%, rgba(255, 255, 255, .18) 42%, rgba(0, 0, 0, .1) 75%, rgba(0, 0, 0, .18) 100%); }
 #curlLayer.c3d .cp-back { box-shadow: 0 0 26px rgba(0, 0, 0, .38); }
 body[data-theme="dark"] .cp-bend { background: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, .12) 45%, rgba(0, 0, 0, .3) 82%, rgba(0, 0, 0, .5) 100%); }
+
+/* Cài đặt → Tệp: thông tin tệp sách đang đọc + chia sẻ */
+.file-info { padding: 12px 16px 4px; font-size: 14px; line-height: 1.5; word-break: break-word; }
+.file-info b { font-weight: 600; }
+.file-actions { padding: 6px 16px; }
+.file-actions .btn { width: 100%; }

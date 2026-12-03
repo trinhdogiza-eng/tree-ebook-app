@@ -17,8 +17,8 @@ import {
 } from './vieneu.js';
 
 /* global ePub */
-const APP_VERSION = '2.33';
-const APP_BUILD = 86; // phải trùng số trong CACHE của sw.js ('epub-reader-v86') — tăng mỗi lần phát hành
+const APP_VERSION = '2.34';
+const APP_BUILD = 87; // phải trùng số trong CACHE của sw.js ('epub-reader-v87') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -1238,6 +1238,74 @@ async function showStorageInfo() {
     $('storageInfo').textContent = `Sách & dữ liệu trên máy: ${mb(est.usage || 0)} · ${kept ? 'được giữ lâu dài' : 'máy có thể tự xoá khi đầy bộ nhớ (cài app ra màn hình chính để giữ)'}`;
   } catch { $('storageInfo').textContent = ''; }
 }
+
+/* ----- Cài đặt → Tệp: tệp sách đang đọc nằm ở đâu, chia sẻ / lưu ra ngoài ----- */
+// App chạy trên trình duyệt (cài ra màn hình chính) nên sách được lưu trong kho dữ liệu riêng của app
+// (IndexedDB), không phải một tệp trong ứng dụng Tệp/Files → không có "đường dẫn" để mở. Thay vào đó:
+//   - Chia sẻ / Lưu tệp: mở bảng chia sẻ của máy (iPhone: Lưu vào Tệp, AirDrop, Zalo, Messenger…);
+//     máy không hỗ trợ chia sẻ tệp thì tải tệp về (thư mục Tải về).
+//   - Sách lấy từ Google Drive: sao chép link Drive của tệp gốc (người nhận cần có quyền xem tệp đó).
+const fmtSize = (b) => (b >= 1024 ** 2 ? `${(b / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const FILE_MIME = { epub: 'application/epub+zip', pdf: 'application/pdf' };
+function bookFileName(meta) {
+  const ext = meta.format === 'pdf' ? 'pdf' : 'epub';
+  const base = (meta.title || meta.fileName || 'sach').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'sach';
+  return `${base}.${ext}`;
+}
+const driveLink = (meta) => (meta?.source?.provider === 'gdrive' && meta.source.id ? `https://drive.google.com/file/d/${meta.source.id}/view` : '');
+async function showFileInfo() {
+  const meta = R.meta;
+  if (!meta || !R.id) { $('fileInfo').textContent = ''; return; }
+  const rec = await db.get('files', R.id).catch(() => null);
+  const size = rec?.data?.byteLength || meta.size || 0;
+  const from = meta.source?.provider === 'gdrive' ? 'Google Drive' : 'máy này (thêm từ tệp)';
+  const conv = meta.origFormat ? ` (chuyển từ ${String(meta.origFormat).toUpperCase()})` : '';
+  $('fileInfo').innerHTML = `<b>${esc(bookFileName(meta))}</b><br>${meta.format === 'pdf' ? 'PDF' : 'EPUB'}${esc(conv)} · ${fmtSize(size)} · lấy từ ${from}<br>
+    <span class="hint">Nơi lưu: bộ nhớ riêng của app Tree Ebook trên máy này (không nằm trong ứng dụng Tệp). Muốn có tệp riêng
+    hoặc gửi cho người khác, bấm nút bên dưới.</span>`;
+  $('driveLinkRow').hidden = !driveLink(meta);
+  $('fileHint').textContent = '';
+}
+async function shareBookFile() {
+  const meta = R.meta;
+  if (!meta || !R.id) return;
+  const rec = await db.get('files', R.id).catch(() => null);
+  if (!rec?.data) { toast('Không tìm thấy tệp sách trên máy này'); return; }
+  const name = bookFileName(meta);
+  const type = FILE_MIME[meta.format === 'pdf' ? 'pdf' : 'epub'];
+  const file = new File([rec.data], name, { type });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: meta.title || name });
+      track('chia-se-tep');
+      return;
+    }
+  } catch (e) {
+    if (e?.name === 'AbortError') return; // người dùng đóng bảng chia sẻ
+    logError(e, 'share-file');
+  }
+  // Máy không chia sẻ được tệp → tải về
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 30000);
+  $('fileHint').textContent = `Đã tải “${name}” về thư mục Tải về của máy.`;
+  track('tai-tep');
+}
+async function copyDriveLink() {
+  const link = driveLink(R.meta);
+  if (!link) return;
+  try {
+    if (navigator.share && /iPhone|iPad|Android/i.test(navigator.userAgent)) { await navigator.share({ url: link, title: R.meta.title || '' }); return; }
+    await navigator.clipboard.writeText(link);
+    $('fileHint').textContent = 'Đã sao chép link. Người nhận cần được chia sẻ quyền xem tệp này trên Google Drive.';
+  } catch (e) {
+    if (e?.name === 'AbortError') return;
+    $('fileHint').textContent = link;
+  }
+}
+$('btnShareFile').onclick = () => shareBookFile();
+$('btnDriveLink').onclick = () => copyDriveLink();
 
 /* ----- PDF ----- */
 // Vị trí trong PDF được lưu/đồng bộ dạng "page:<số trang>" (cùng trường với CFI của EPUB)
@@ -3100,7 +3168,7 @@ for (const dlg of document.querySelectorAll('dialog')) {
 }
 
 $('btnToc').onclick = () => { $('settingsPanel').hidden = true; $('tocPanel').hidden = !$('tocPanel').hidden; document.querySelector('#tocList a.current')?.scrollIntoView({ block: 'center' }); };
-$('btnSettings').onclick = () => { $('tocPanel').hidden = true; $('settingsPanel').hidden = !$('settingsPanel').hidden; fillVoices(); showScreenInfo(); showStorageInfo(); showKindleInfo(); };
+$('btnSettings').onclick = () => { $('tocPanel').hidden = true; $('settingsPanel').hidden = !$('settingsPanel').hidden; fillVoices(); showScreenInfo(); showStorageInfo(); showKindleInfo(); showFileInfo(); };
 $('btnStats').onclick = openStats;
 // Nhật ký lỗi: sao chép để gửi cho tác giả khi app gặp sự cố
 function updateErrBtn() { const n = errorLog().length; $('btnErrLog').textContent = n ? `🐞 Nhật ký lỗi (${n}) · sao chép` : '🐞 Nhật ký lỗi: chưa có lỗi'; }

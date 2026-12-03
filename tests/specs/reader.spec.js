@@ -150,3 +150,23 @@ test('khung đọc đổi chiều cao (iPhone bù khoảng hụt màn hình): d�
   });
   expect(Math.abs(r.frame - r.viewer)).toBeLessThanOrEqual(2);
 });
+
+test('tab Tệp: hiện thông tin tệp sách và tải/chia sẻ được tệp gốc', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub({ title: 'Gốc đa đầu làng' }));
+  await openFirstBook(page);
+  await settled(page);
+  await page.click('#btnSettings');
+  await page.click('.set-tabs [data-tab="file"]');
+  await expect(page.locator('#fileInfo')).toContainText('Gốc đa đầu làng');
+  await expect(page.locator('#fileInfo')).toContainText('EPUB');
+  await expect(page.locator('#driveLinkRow')).toBeHidden(); // sách thêm từ máy, không có link Drive
+  // Trình duyệt máy tính không có navigator.share với tệp → tải xuống
+  await page.evaluate(() => { delete navigator.share; delete navigator.canShare; });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnShareFile')]);
+  await expect(page.locator('#fileHint')).toContainText('Gốc đa đầu làng.epub');
+  // (Chromium không đầu báo tên tệp blob là "download", nên kiểm tra nội dung: tệp EPUB là zip, bắt đầu bằng "PK")
+  const fs = require('fs');
+  const head = fs.readFileSync(await dl.path()).subarray(0, 2).toString();
+  expect(head).toBe('PK');
+});

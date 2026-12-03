@@ -12,7 +12,9 @@ export const CACHE = 'vieneu-model-v1'; // sw.js giữ lại mọi bộ nhớ đ
 const post = (type, data = {}) => self.postMessage({ type, ...data });
 let engine = null, g2p = null, voices = null;
 
-// Tải 1 file có báo tiến độ; lưu vào Cache Storage để lần sau không phải tải lại
+// Tải 1 file có báo tiến độ; lưu vào Cache Storage để lần sau không phải tải lại.
+// Tiết kiệm bộ nhớ (iPhone giới hạn bộ nhớ cho trang/worker, model ~230 MB): tải thẳng vào bộ nhớ đệm trên đĩa
+// rồi đọc lại 1 lần vào đúng 1 mảng cấp sẵn — không còn giữ 2–3 bản sao cùng lúc (clone + từng mẩu + mảng ghép).
 async function fetchBytes(url, label, onBytes) {
   let cache = null;
   try { cache = await caches.open(CACHE); } catch { /* không có Cache API */ }
@@ -23,15 +25,15 @@ async function fetchBytes(url, label, onBytes) {
     if (!res.ok) throw new Error(`Không tải được ${label} (HTTP ${res.status})`);
   }
   const total = +res.headers.get('content-length') || 0;
-  const reader = res.clone().body.getReader();
-  const parts = []; let got = 0;
+  let out = new Uint8Array(total || 1 << 20), got = 0;
+  const reader = res.body.getReader();
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    parts.push(value); got += value.length; onBytes(got, total, fromCache);
+    if (got + value.length > out.length) { const bigger = new Uint8Array(Math.max(out.length * 2, got + value.length)); bigger.set(out.subarray(0, got)); out = bigger; }
+    out.set(value, got); got += value.length; onBytes(got, total, fromCache);
   }
-  const out = new Uint8Array(got); let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
+  if (got !== out.length) out = out.slice(0, got);
   if (cache && !fromCache) {
     try { await cache.put(url, new Response(out, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(got) } })); } catch (e) { post('log', { msg: 'Không lưu được vào bộ nhớ đệm: ' + e.message }); }
   }
