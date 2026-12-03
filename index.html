@@ -120,6 +120,7 @@
         <button type="button" role="tab" data-tab="text" class="on">Văn bản</button>
         <button type="button" role="tab" data-tab="page">Trang</button>
         <button type="button" role="tab" data-tab="voice">Đọc to</button>
+        <button type="button" role="tab" data-tab="file">Tệp</button>
       </div>
       <div class="set-body">
       <div class="set-tab" data-tab="text">
@@ -262,6 +263,16 @@
           <option value="2">2×</option>
         </select>
       </div>
+      </div>
+      <div class="set-tab" data-tab="file" hidden>
+        <div class="file-info" id="fileInfo"></div>
+        <div class="row file-actions">
+          <button type="button" class="btn primary" id="btnShareFile">📤 Chia sẻ / Lưu tệp sách</button>
+        </div>
+        <div class="row file-actions" id="driveLinkRow">
+          <button type="button" class="btn" id="btnDriveLink">🔗 Tạo link chia sẻ</button>
+        </div>
+        <p class="hint" id="fileHint"></p>
       </div>
       <p class="hint version" id="storageInfo"></p>
       <p class="hint version" id="kindleInfo"></p>
