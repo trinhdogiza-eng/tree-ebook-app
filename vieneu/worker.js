@@ -13,9 +13,11 @@ ort.env.wasm.wasmPaths = {
 };
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 // Nhiều luồng khi trang được "cô lập" (sw.js thêm COOP/COEP) — tạo giọng nhanh gấp ~1.5–2 lần.
-// iPhone: mỗi luồng là 1 worker tải lại cả module → tốn bộ nhớ; dùng tối đa 2 luồng.
-const maxThreads = IOS ? 2 : 4;
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(maxThreads, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+// Điện thoại: chừa lại ít nhất 2 nhân cho trang và phần phát âm thanh — dùng hết nhân thì âm thanh bị thiếu
+// dữ liệu → đọc giật, rè. iPhone: mỗi luồng là 1 worker tải lại cả module → tốn bộ nhớ; tối đa 2 luồng.
+const PHONE = IOS || /Android/i.test(navigator.userAgent);
+const maxThreads = IOS ? 2 : PHONE ? 3 : 4;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(maxThreads, (navigator.hardwareConcurrency || 2) - (PHONE ? 2 : 1))) : 1;
 const setMaxMemory = (mb) => { globalThis.__ortMaxPages = Math.round(mb * 16); }; // 1 trang = 64 KB
 
 export const CACHE = 'vieneu-model-v1'; // sw.js giữ lại mọi bộ nhớ đệm tên 'vieneu-…' khi cập nhật app
@@ -79,6 +81,8 @@ async function doLoad(variant, hf, maxMB = 1024) {
   const files = {};
   const opts = (dataName, data) => ({
     executionProviders: ['wasm'], graphOptimizationLevel: 'all',
+    // Tắt "chờ quay vòng": luồng rảnh không giữ CPU 100% → nhường CPU cho phần phát âm thanh (bớt giật)
+    extra: { session: { 'intra_op.allow_spinning': '0', 'inter_op.allow_spinning': '0' } },
     ...(data ? { externalData: [{ path: dataName, data }] } : {}),
   });
   const sessions = {};

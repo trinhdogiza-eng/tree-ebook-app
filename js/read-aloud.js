@@ -312,6 +312,10 @@ export class Speaker {
 const GTTS = 'https://texttospeech.googleapis.com/v1';
 const AHEAD = 6;      // số câu chuẩn bị trước để không bị ngắt quãng
 const SCHEDULED = 2;  // số câu xếp lịch sẵn trong luồng âm thanh
+// Lúc app bị ẩn / khoá màn hình, trang có thể bị hệ thống cho chạy rất chậm hoặc "ngủ" từng lúc → xếp lịch luôn mọi câu
+// đã tạo xong vào đồng hồ âm thanh: chúng phát nối tiếp nhau mà không cần trang thức dậy giữa các câu.
+const SCHEDULED_HIDDEN = 60;
+const hiddenNow = () => typeof document !== 'undefined' && document.hidden;
 // Khoảng ngừng sau 1 câu (giây, ở tốc độ 1×) theo dấu câu — giống người đọc thật:
 // đoạn cắt ở dấu phẩy gần như liền, hết câu nghỉ ngắn, hết đoạn văn nghỉ lâu hơn chút.
 function gapAfter(seg, rate) {
@@ -432,7 +436,7 @@ export class CloudSpeaker extends Speaker {
     const gen = this.gen;
     if (this.state !== 'playing') return;
     const ctx = stream.ctx;
-    while (this.sched.length < SCHEDULED && this.ahead.length && this.ahead[0].ready) {
+    while (this.sched.length < (hiddenNow() ? SCHEDULED_HIDDEN : SCHEDULED) && this.ahead.length && this.ahead[0].ready) {
       const item = this.ahead.shift();
       if (!item.buffer) {
         this.onError?.(item.err?.message || 'Không tạo được giọng đọc');
@@ -477,7 +481,7 @@ export class CloudSpeaker extends Speaker {
     if (this.filling) return this.filling;
     const gen = this.gen;
     this.filling = (async () => {
-      while (gen === this.gen && !this.done && this.ahead.length < AHEAD) {
+      while (gen === this.gen && !this.done && this.ahead.length < (this.aheadMax || AHEAD)) {
         let seg = null;
         try { seg = await this.provider.next(); } catch (e) { console.warn('Đọc to:', e); }
         if (gen !== this.gen) return;
@@ -609,6 +613,7 @@ let piperConfig = null; // cấu hình giọng (để chỉnh tốc độ nói)
 let piperBaseLength = 1;
 let piperChain = Promise.resolve();
 const ORT_ESM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/wasm/+esm'; // đúng mô-đun gói Piper dùng
+const ORT_GLUE = new URL('../vieneu/ort/ort-wasm-simd-threaded.mjs', import.meta.url).href;
 // Gói Piper cho onnxruntime chạy bằng TẤT CẢ nhân CPU (navigator.hardwareConcurrency). Trên Android khi khoá màn
 // hình, app bị dồn sang các nhân yếu → tạo giọng chiếm hết CPU, luồng phát âm thanh bị thiếu → tiếng rè rè.
 // Giới hạn số luồng và tắt chế độ "chờ quay vòng" (spinning) để luôn chừa CPU cho việc phát âm thanh.
@@ -625,7 +630,13 @@ async function tameOrt() {
     if (!IS || IS.__tamed) return;
     const create = IS.create.bind(IS);
     IS.create = (model, opts = {}) => {
-      if (ort.env?.wasm) ort.env.wasm.numThreads = AI_THREADS;
+      if (ort.env?.wasm) {
+        ort.env.wasm.numThreads = AI_THREADS;
+        // Cùng lý do với giọng VieNeu (vieneu/worker.js): bộ nhớ WebAssembly mặc định giữ chỗ 4 GB → iPhone báo
+        // "RangeError: Out of memory". Dùng bản glue đã sửa với mức tối đa 512 MB (giọng Piper cần ~150 MB).
+        globalThis.__ortMaxPages = 512 * 16;
+        ort.env.wasm.wasmPaths = { mjs: ORT_GLUE, wasm: `${ORT_WASM}ort-wasm-simd-threaded.wasm` };
+      }
       const extra = { ...(opts.extra || {}), session: { ...(opts.extra?.session || {}), 'intra_op.allow_spinning': '0', 'inter_op.allow_spinning': '0' } };
       return create(model, { ...opts, extra });
     };
@@ -634,15 +645,61 @@ async function tameOrt() {
 }
 const loadPiper = async () => { if (!piper) { await tameOrt(); piper = await import(PIPER); } return piper; };
 
-// Đã tải giọng về máy chưa
+// Tệp giọng Piper được gói lưu trong OPFS (thư mục "piper"). Gói tự tải thì KHÔNG chờ ghi xong tệp (lỗi của gói):
+// - khởi động giọng ngay sau khi tải → đọc phải tệp rỗng → "No graph was found in the protobuf";
+// - tắt app giữa lúc ghi → tệp rỗng/thiếu nằm lại mãi, gói vẫn coi là "đã tải" → giọng AI hỏng hẳn,
+//   khoá màn hình là ngừng đọc. Nên app tự tải, chờ ghi xong, và kiểm tra kích thước tệp.
+async function piperDir() { return (await navigator.storage.getDirectory()).getDirectoryHandle('piper', { create: true }); }
+async function piperFiles(voiceId) {
+  const P = await loadPiper();
+  const rel = P.PATH_MAP[voiceId];
+  if (!rel) throw new Error(`Không có giọng ${voiceId}`);
+  return [`${P.HF_BASE}/${rel}`, `${P.HF_BASE}/${rel}.json`];
+}
+const fileName = (url) => url.split('/').at(-1);
+async function piperFileSize(dir, url) {
+  try { return (await (await dir.getFileHandle(fileName(url))).getFile()).size; } catch { return -1; }
+}
+// Đã tải đủ giọng về máy chưa (tệp mô hình > 1 MB, tệp cấu hình không rỗng); tệp hỏng thì xoá để tải lại
 export async function aiVoiceStored(voiceId) {
-  try { return (await (await loadPiper()).stored()).includes(voiceId); } catch { return false; }
+  try {
+    const dir = await piperDir();
+    const [onnx, json] = await piperFiles(voiceId);
+    const a = await piperFileSize(dir, onnx), b = await piperFileSize(dir, json);
+    if (a > 1e6 && b > 50) return true;
+    for (const u of [onnx, json]) { try { await dir.removeEntry(fileName(u)); } catch { /* không có */ } }
+    return false;
+  } catch { return false; }
 }
 // Tải trước giọng (chỉ tải tệp, chưa khởi động) — gọi khi đang mở app để lúc khoá màn hình dùng được ngay
 export async function aiDownload(voiceId, onProgress) {
-  const P = await loadPiper();
-  if ((await P.stored()).includes(voiceId)) return;
-  await P.download(voiceId, (p) => onProgress?.(p.loaded, p.total));
+  if (await aiVoiceStored(voiceId)) return;
+  const [onnx, json] = await piperFiles(voiceId);
+  const get = async (url, progress) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const total = +res.headers.get('content-length') || 0;
+    const reader = res.body.getReader();
+    const parts = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length; progress?.(got, total);
+    }
+    if (total && got !== total) throw new Error('tải thiếu dữ liệu');
+    return new Blob(parts);
+  };
+  const conf = await get(json);
+  const model = await get(onnx, onProgress);
+  // Trình duyệt không ghi được OPFS (Safari cũ) → không lưu; gói tự tải lại khi khởi động giọng (có bộ nhớ đệm HTTP)
+  if (typeof FileSystemFileHandle === 'undefined' || !('createWritable' in FileSystemFileHandle.prototype)) return;
+  const dir = await piperDir();
+  for (const [url, blob] of [[json, conf], [onnx, model]]) {
+    const w = await (await dir.getFileHandle(fileName(url), { create: true })).createWritable();
+    await w.write(blob);
+    await w.close(); // chỉ khi close xong tệp mới thật sự có dữ liệu
+  }
+  if (!(await aiVoiceStored(voiceId))) throw new Error('lưu giọng AI vào máy không thành công');
 }
 async function aiSession(voiceId) {
   if (piperSession && piperVoice === voiceId) return piperSession;

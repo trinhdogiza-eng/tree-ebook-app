@@ -17,8 +17,8 @@ import {
 } from './vieneu.js';
 
 /* global ePub */
-const APP_VERSION = '2.36';
-const APP_BUILD = 89; // phải trùng số trong CACHE của sw.js ('epub-reader-v89') — tăng mỗi lần phát hành
+const APP_VERSION = '2.37';
+const APP_BUILD = 90; // phải trùng số trong CACHE của sw.js ('epub-reader-v90') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -2715,6 +2715,7 @@ const googleSpeaker = new CloudSpeaker(speakerOpts);
 const aiSpeaker = new AiSpeaker({ ...speakerOpts, getAiVoice: () => settings.bgVoice || AI_DEFAULT_VOICE });
 const vnSpeaker = new VieNeuSpeaker({
   ...speakerOpts,
+  onSegment: (seg) => { speakerOpts.onSegment(seg); checkVnSpeed(); },
   getVieNeuVoice: () => settings.vnVoice || VIENEU_DEFAULT_VOICE,
   onError: (msg) => { if (isMemoryError(msg)) vieneuFallback(); else toast(`Giọng VieNeu: ${msg}`, null, null, 6000); },
 });
@@ -2722,6 +2723,26 @@ const vnSpeaker = new VieNeuSpeaker({
 // Nhớ theo bản app: bản sau (có thể đã sửa) sẽ thử lại; bấm "Nghe thử" cũng thử lại.
 const K_VN_BROKEN = 'vnBroken';
 let vnBroken = (() => { try { return localStorage.getItem(K_VN_BROKEN) === String(APP_BUILD); } catch { return false; } })();
+// Máy tạo giọng VieNeu chậm hơn tốc độ đọc → giữa các câu phải chờ: đọc "ngắc ngứ, lúc dừng lúc giật".
+// Đo sau vài câu; chậm thì chuyển sang giọng AI nhẹ (nếu đã tải) hoặc giọng của máy, cho phép giữ lại VieNeu.
+let vnSlowOk = false, vnSlowWarned = false;
+const vnSpeed = () => {
+  const st = vieneuStats;
+  return st.count >= 3 && st.synthMs ? st.audioSec / (st.synthMs / 1000) / (settings.ttsRate || 1) : null;
+};
+function checkVnSpeed() {
+  const x = vnSpeed();
+  if (x == null || x >= 1.05 || vnSlowOk || vnSlowWarned || speaker !== vnSpeaker || vnSpeaker.state !== 'playing') return;
+  vnSlowWarned = true;
+  const to = bgAiOn() && aiStored[settings.bgVoice] ? aiSpeaker : deviceSpeaker;
+  if (!to) return;
+  handoff(vnSpeaker, to);
+  const name = to === aiSpeaker ? 'giọng AI nhẹ' : 'giọng của máy';
+  toast(`Máy tạo giọng VieNeu không kịp tốc độ đọc (${x.toFixed(2)}×) nên bị ngắt quãng — đã chuyển sang ${name}.`, 'Giữ VieNeu', () => {
+    vnSlowOk = true;
+    if (speaker === to && to.state !== 'idle') handoff(to, vnSpeaker);
+  }, 12000);
+}
 function vieneuFallback() {
   const first = !vnBroken;
   vnBroken = true;
@@ -2802,7 +2823,20 @@ function handoff(from, to) {
 const aiAlways = () => settings.openVoice === 'ai' && bgAiOn();
 // Máy này không phát thẳng được khi khoá màn hình → luồng âm thanh vừa đổi cách phát: đọc lại từ câu đang dở
 stream.onRouteChange = () => { if (speaker && speaker !== deviceSpeaker && speaker.state === 'playing') handoff(speaker, speaker); };
+// Đang đọc bằng VieNeu (nặng máy) → khi khoá màn hình chuyển sang giọng AI nhẹ đã tải (đúng cài đặt "Khi khoá màn hình");
+// mở lại app thì về VieNeu. Chưa có giọng AI thì VieNeu đọc tiếp, các câu đã tạo được xếp lịch sẵn trong luồng âm thanh.
+let bgFromVn = false;
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) speaker?.pump?.(); // xếp lịch luôn các câu đã tạo (xem SCHEDULED_HIDDEN)
+  if (document.hidden && speaker === vnSpeaker && vnSpeaker.state === 'playing' && bgAiOn() && aiStored[settings.bgVoice]) {
+    bgFromVn = true;
+    handoff(vnSpeaker, aiSpeaker);
+    return;
+  }
+  if (!document.hidden && bgFromVn) {
+    bgFromVn = false;
+    if (speaker === aiSpeaker && aiSpeaker.state !== 'idle' && useVieNeu() && !vnBroken) { handoff(aiSpeaker, vnSpeaker); return; }
+  }
   if (aiAlways()) return; // dùng giọng AI suốt → không đổi giọng
   if (document.hidden) {
     if (speaker === deviceSpeaker && speaker.state === 'playing' && bgAiOn()) handoff(deviceSpeaker, aiSpeaker);
@@ -3089,7 +3123,8 @@ function ttsStart() {
     toast('Máy này chưa có giọng tiếng Việt — giọng mặc định có thể đọc sai. Chọn giọng ở Aa → Giọng đọc.', null, null, 7000);
   }
   speaker.start(R.kind === 'pdf' ? pdfProvider() : epubProvider());
-  if ((speaker === deviceSpeaker || speaker === aiSpeaker) && !useVieNeu()) prepareBackgroundVoice();
+  // Tải/khởi động sẵn giọng AI nhẹ để đọc tiếp khi khoá màn hình (kể cả khi đang đọc bằng VieNeu — VieNeu nặng máy)
+  prepareBackgroundVoice();
 }
 let vnStoredFlag = false;
 vieneuStored().then((ok) => { vnStoredFlag = ok; }).catch(() => {});
