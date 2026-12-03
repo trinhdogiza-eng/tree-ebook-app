@@ -6,6 +6,7 @@
     "test": "playwright test"
   },
   "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@huggingface/tokenizers": "^0.2.0",
     "@playwright/test": "1.63.0",
     "epubjs": "0.3.93",

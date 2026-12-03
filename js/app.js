@@ -13,12 +13,14 @@ import {
 } from './read-aloud.js';
 import { typesetDocument, plainText } from './typeset.js';
 import {
-  VieNeuSpeaker, isMemoryError, vieneuLoad, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
+  VieNeuSpeaker, isMemoryError, vieneuLoad, vieneuSynth, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
 } from './vieneu.js';
+import { AudiobookSpeaker, findAudiobook, chapterOf, folderIdFrom, clearAll as abClearAll, saveLocalChapter, pruneLocal } from './audiobook.js';
+import { AudiobookMaker } from './audiobook-maker.js';
 
 /* global ePub */
-const APP_VERSION = '2.37';
-const APP_BUILD = 90; // phải trùng số trong CACHE của sw.js ('epub-reader-v90') — tăng mỗi lần phát hành
+const APP_VERSION = '2.39';
+const APP_BUILD = 92; // phải trùng số trong CACHE của sw.js ('epub-reader-v92') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -98,6 +100,8 @@ const settings = Object.assign(
   { fontSize: 100, lineHeight: 1.5, fontFamily: 'Literata, Georgia, serif', theme: 'light', flow: 'paginated', pageAnim: 'curl3d', ttsRate: 1.5, ttsVoice: '', ttsEngine: 'auto', gVoice: '', vnVoice: '', vnAutoLang: true, bgVoice: 'vi_VN-vais1000-medium', openVoice: 'device', startView: 'resume', spread: 'single', justify: true, typeset: true, paraStyle: 'book', pageAnim3d: 1 },
   lsGet('settings', {}),
 );
+// Giọng Piper "vivos-x_low" không chạy được (lỗi trong model) → đổi sang giọng AI rõ
+if (settings.bgVoice && settings.bgVoice !== 'off' && settings.bgVoice !== 'vi_VN-vais1000-medium') settings.bgVoice = 'vi_VN-vais1000-medium';
 const saveSettings = () => lsSet('settings', settings);
 // Bản 2.24: lật giấy 3D thành mặc định (người đang dùng lật giấy phẳng được chuyển 1 lần, vẫn chọn lại được trong Aa)
 // 2.29: phông mặc định Literata (phông sách in, đủ dấu tiếng Việt, kèm sẵn trong app) cho máy đang để "Theo sách"
@@ -1016,6 +1020,7 @@ async function importBuffer(buf, fileName, source) {
     ...(origFormat ? { origFormat } : {}), ...(source ? { source } : {}),
   });
   sync.push(id, { title, author, ...(source ? { source } : {}) }).catch(() => {});
+  autoMake(3000); // sách mới tải về → tạo dần sách nói (nếu bật)
   return { id, isNew: true };
 }
 
@@ -1122,6 +1127,9 @@ async function openBook(id) {
   if (bgAiOn() && aiStored[settings.bgVoice] && (aiAlways() || /Android/i.test(navigator.userAgent))) {
     setTimeout(() => { if (R.id === id) aiWarmup(settings.bgVoice).catch(() => {}); }, 1500);
   }
+  R.ab = null;
+  if (abMaker.running && makeBook?.id !== id) { abQueueStop(); abMaker.stop(); endMakeBook(); }
+  if (R.kind === 'epub') abLoad(id).then(() => { if (R.id === id) autoMake(4000); });
 }
 
 /* ----- Giữ màn hình sáng khi đang đọc (tự thôi sau 10 phút không lật trang, trừ khi đang nghe đọc) ----- */
@@ -1920,6 +1928,12 @@ const lineOnPage = (line, loc) => !!line && cfiCmp(line, loc.start.cfi) >= 0 && 
 
 function onRelocated(loc) {
   const cfi = loc.start.cfi;
+  if (loc.start.index !== autoSec && settings.abAuto !== false) {
+    autoSec = loc.start.index;
+    // Đang tự tạo cho cuốn khác → ưu tiên cuốn đang đọc
+    if (abMaker.running && makeAuto && makeBook?.id !== R.id) { abQueueStop(); abMaker.stop(); endMakeBook(); }
+    if (!abMaker.running) autoMake();
+  }
   R.cfi = cfi;
   if (!R.skipNextSave) R.movedSinceOpen = true;
   readTick(loc);
@@ -2061,6 +2075,8 @@ function onRemoteChange(data) {
 }
 
 async function closeBook() {
+  if (abMaker.running && makeBook?.book === R.book) { abQueueStop(); abMaker.stop(); endMakeBook(); }
+  setTimeout(() => autoMake(0), 3000); // ở thư viện vẫn tạo dần cho các truyện khác
   readTick(null);
   wakeUpdate(false);
   speaker?.stop();
@@ -2715,7 +2731,7 @@ const googleSpeaker = new CloudSpeaker(speakerOpts);
 const aiSpeaker = new AiSpeaker({ ...speakerOpts, getAiVoice: () => settings.bgVoice || AI_DEFAULT_VOICE });
 const vnSpeaker = new VieNeuSpeaker({
   ...speakerOpts,
-  onSegment: (seg) => { speakerOpts.onSegment(seg); checkVnSpeed(); },
+  onSegment: (seg) => { speakerOpts.onSegment(seg); checkVnSpeed(); showVnSpeed(); },
   getVieNeuVoice: () => settings.vnVoice || VIENEU_DEFAULT_VOICE,
   onError: (msg) => { if (isMemoryError(msg)) vieneuFallback(); else toast(`Giọng VieNeu: ${msg}`, null, null, 6000); },
 });
@@ -2756,6 +2772,235 @@ function vieneuFallback() {
 }
 let speaker = useGoogle() ? googleSpeaker : deviceSpeaker;
 
+// ===== Sách nói làm sẵn (giọng VieNeu tạo trên máy tính, lưu Google Drive — xem js/audiobook.js) =====
+const abRoot = () => folderIdFrom(settings.abFolder || sync.getPref('abFolder')) || cloudConfig.audiobookFolderId || '';
+const abKey = () => cloudConfig.googleApiKey || '';
+const abOn = () => settings.abUse !== false;
+async function abLoad(id, fresh = false) {
+  if (!abOn()) { R.ab = null; showAbState(); return null; }
+  const m = await findAudiobook(id, { rootId: abRoot(), apiKey: abKey(), fresh }).catch(() => null);
+  if (R.id === id) { R.ab = m; showAbState(); }
+  return m;
+}
+// Các câu của 1 chương (lấy từ nội dung sách, không cần chương đang hiển thị)
+async function sectionSegs(idx) {
+  const sec = R.book?.spine.get(idx);
+  if (!sec) return [];
+  const doc = await sec.load(R.book.load.bind(R.book));
+  return epubSegments({ document: doc.ownerDocument || doc }, null).map((s) => ({ ...s, offline: true, sectionIndex: idx }));
+}
+// Đọc tiếp từ chương idx (bỏ qua các câu trước câu "fromText") — cho bộ đọc khác khi hết phần có sách nói
+function sectionProvider(idx, fromText) {
+  let i = idx, queue = null, skip = fromText;
+  return {
+    async next() {
+      for (;;) {
+        if (!queue) {
+          if (!R.book?.spine.get(i)) return null;
+          queue = await sectionSegs(i);
+          if (skip) {
+            const k = queue.findIndex((s) => s.text === skip);
+            if (k > 0) queue = queue.slice(k);
+            skip = null;
+          }
+        }
+        if (queue.length) return queue.shift();
+        queue = null; i++;
+      }
+    },
+  };
+}
+const abSpeaker = new AudiobookSpeaker({
+  ...speakerOpts,
+  getBookId: () => R.id,
+  getApiKey: abKey,
+  chapterSegs: sectionSegs,
+  restProvider: (idx, text) => (R.book ? sectionProvider(idx, text) : null),
+  onError: (msg) => toast(`Sách nói: ${msg}`, null, null, 6000),
+  onMissing: (prov) => {
+    const to = pickSpeaker(true);
+    if (!to) return;
+    speaker = to;
+    toast(`Phần tiếp theo chưa có sách nói — đọc tiếp bằng ${to === vnSpeaker ? 'giọng VieNeu trong máy' : to === aiSpeaker ? 'giọng AI' : to === googleSpeaker ? 'giọng Google' : 'giọng của máy'}.`, null, null, 6000);
+    to.start(prov);
+  },
+});
+const abReady = () => {
+  if (!R.ab || R.kind !== 'epub' || !abOn()) return false;
+  const idx = R.rendition?.currentLocation()?.start?.index;
+  return idx != null && !!chapterOf(R.id, idx);
+};
+function showAbState() {
+  const el = $('abState');
+  if (!el) return;
+  if (settings.abUse === false) { el.textContent = 'Đang tắt'; return; }
+  if (!R.id) { el.textContent = 'Mở một cuốn sách để xem có sách nói không'; return; }
+  if (!R.ab) { el.textContent = abRoot() ? 'Cuốn này chưa có sách nói' : 'Chưa có thư mục sách nói'; return; }
+  const total = R.ab.chapters.reduce((s, c) => s + (c.dur || 0), 0);
+  const h = Math.floor(total / 3600), m = Math.round((total % 3600) / 60);
+  el.textContent = `Cuốn này có sách nói ✓ · giọng ${R.ab.voice || 'VieNeu'} · ${R.ab.chapters.length} chương · ${h ? `${h} giờ ` : ''}${m} phút`;
+}
+if (location.hostname === 'localhost') window.__ab = abSpeaker;
+
+// ----- Tạo sách nói ngay trong máy (giọng VieNeu, khi màn hình bật) -----
+const IS_PHONE_UA = /Android|iPhone|iPad/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const MAKE_PHONE_MAX = 3; // điện thoại tạo chậm, nóng máy → mỗi lần chỉ tạo vài chương tiếp theo
+// makeBook: cuốn đang tạo { id, title, book (epub.js), own (app tự mở để tạo → đóng khi xong) }
+let makeBook = null, makeWake = null, makeInfo = '', makeAuto = false;
+async function segsOf(book, idx) {
+  const sec = book?.spine.get(idx);
+  if (!sec) return [];
+  const doc = await sec.load(book.load.bind(book));
+  return epubSegments({ document: doc.ownerDocument || doc }, null).map((x) => ({ text: x.text, paraEnd: !!x.paraEnd }));
+}
+const abMaker = new AudiobookMaker({
+  synth: (text) => vieneuSynth(text, settings.vnVoice || VIENEU_DEFAULT_VOICE),
+  chapterSegs: (idx) => segsOf(makeBook?.book, idx),
+  hasChapter: (idx) => !!chapterOf(makeBook?.id, idx),
+  sectionCount: () => makeBook?.book?.spine?.length || 0,
+  hrefOf: (idx) => makeBook?.book?.spine.get(idx)?.href || '',
+  save: async (ch, blob) => {
+    const b = makeBook;
+    const m = await saveLocalChapter(b.id, { title: b.title, voice: settings.vnVoice || VIENEU_DEFAULT_VOICE }, ch, blob);
+    if (R.id === b.id) { R.ab = m; showAbState(); }
+  },
+  onProgress: ({ idx, k, n, speed, made }) => {
+    const sec = R.id === makeBook?.id ? R.book?.spine.get(idx) : null;
+    const name = (sec && currentChapter(sec.href)?.label?.trim()) || `mục ${idx + 1}`;
+    makeInfo = `${makeAuto ? 'Đang tự tạo' : 'Đang tạo'}${R.id === makeBook?.id ? '' : ` “${makeBook?.title || ''}”`}: ${name} · câu ${k}/${n}${speed ? ` · nhanh ${speed.toFixed(1)}× thời gian đọc` : ''}${made ? ` · xong ${made} chương` : ''}`;
+    showMakeState();
+  },
+  onDone: (reason, err) => {
+    makeWake?.release?.().catch(() => {}); makeWake = null;
+    const made = abMaker.made || 0;
+    if (reason === 'error') {
+      const msg = String(err?.message || err);
+      if (isMemoryError(msg)) vieneuFallback();
+      makeInfo = `Lỗi khi tạo: ${msg}`;
+      if (!makeAuto) toast(`Tạo sách nói bị lỗi: ${msg}`, null, null, 7000);
+      else { console.warn('Tự tạo sách nói:', msg); autoFailAt = Date.now(); abQueueStop(); } // lỗi (mất mạng…) → nghỉ 10 phút rồi thử lại
+    } else makeInfo = reason === 'done' ? (made ? `Đã tạo xong ${made} chương` : '') : made ? `Đã dừng (xong ${made} chương)` : '';
+    if (reason === 'done' && made && !makeAuto) toast(`Đã tạo xong ${made} chương sách nói`, null, null, 5000);
+    showMakeState();
+  },
+});
+function showMakeState() {
+  const btn = $('abMakeBtn'), st = $('abMakeState');
+  if (!btn) return;
+  btn.textContent = abMaker.running ? '⏹ Dừng tạo' : IS_PHONE_UA ? `🎙 Tạo ${MAKE_PHONE_MAX} chương tiếp` : '🎙 Tạo cả cuốn';
+  btn.disabled = !abMaker.running && (R.kind !== 'epub' || !R.book);
+  st.textContent = makeInfo || (IS_PHONE_UA
+    ? 'Tạo trong máy bằng giọng VieNeu. Để màn hình bật, nên cắm sạc (điện thoại tạo chậm, máy sẽ nóng).'
+    : 'Tạo trong máy bằng giọng VieNeu, từ chương đang đọc. Để màn hình bật cho tới khi xong.');
+}
+function endMakeBook() {
+  if (makeBook?.own) { try { makeBook.book.destroy(); } catch { /* bỏ qua */ } }
+  makeBook = null;
+}
+async function toggleMake() {
+  if (abMaker.running) { abQueueStop(); abMaker.stop(); return; }
+  if (R.kind !== 'epub' || !R.book) return;
+  if (vnBroken) { toast('Máy này không đủ bộ nhớ để chạy giọng VieNeu — hãy tạo sách nói trên máy tính.', null, null, 7000); return; }
+  abQueueStop();
+  endMakeBook();
+  makeBook = { id: R.id, title: R.meta?.title || '', book: R.book };
+  makeAuto = false;
+  const from = R.rendition?.currentLocation()?.start?.index ?? 0;
+  try { makeWake = await navigator.wakeLock?.request('screen'); } catch { /* không hỗ trợ */ }
+  makeInfo = vieneuReady() ? 'Đang chuẩn bị…' : `Đang tải giọng VieNeu (lần đầu ${VIENEU_SIZE})…`;
+  showMakeState();
+  await abMaker.start(from, IS_PHONE_UA ? MAKE_PHONE_MAX : Infinity);
+  if (makeBook?.id === R.id && !makeBook.own) makeBook = null;
+}
+if (location.hostname === 'localhost') window.__maker = abMaker;
+
+// ----- Tự tạo dần (chạy nền khi app đang mở, màn hình bật) -----
+// Chỉ cho: truyện đang mở, 5 truyện đọc gần nhất (trong lịch sử) và sách mới tải về chưa đọc — không tạo cả thư viện.
+// Mỗi cuốn chỉ cần có sẵn vài chương tính từ chỗ đang đọc (sách mới: từ đầu); chương đã nghe qua thì xoá cho nhẹ máy.
+// Chỉ chạy khi máy đã có sẵn giọng VieNeu (không tự tải 230 MB) và không đang đọc bằng VieNeu (dùng chung máy).
+const AUTO_AHEAD = IS_PHONE_UA ? 2 : 4;
+const AUTO_HISTORY = 5;
+const AUTO_NEW_DAYS = 14;
+let autoTimer = null, autoSec = null, queueGen = 0, queueRunning = false, autoFailAt = 0;
+const vnHave = () => vnStoredFlag || vieneuReady() || (location.hostname === 'localhost' && window.__vnStored);
+// Chưa có giọng VieNeu: tự tải (230 MB, 1 lần) khi không dùng dữ liệu di động / không bật tiết kiệm dữ liệu
+const netOk = () => {
+  const c = navigator.connection;
+  if (!c) return true; // iPhone không cho biết loại mạng
+  if (c.saveData) return false;
+  return !['cellular', 'bluetooth', 'wimax'].includes(c.type);
+};
+let vnAutoNotice = false;
+const canAuto = () => settings.abAuto !== false && abOn() && !vnBroken && !document.hidden && Date.now() - autoFailAt > 10 * 60e3
+  && (vnHave() || netOk())
+  && !(speaker === vnSpeaker && vnSpeaker.state === 'playing');
+const isViLang = (lang) => !lang || /^vi\b/i.test(lang);
+const spineOf = (cfi) => { try { return cfi ? new ePub.CFI(cfi).spinePos : 0; } catch { return 0; } };
+// Danh sách cuốn cần tạo, theo thứ tự ưu tiên: [{ id, from }]
+async function autoCandidates() {
+  const out = [];
+  const seen = new Set();
+  const add = (id, from) => { if (id && !seen.has(id)) { seen.add(id); out.push({ id, from }); } };
+  if (R.id && R.kind === 'epub') add(R.id, R.rendition?.currentLocation()?.start?.index ?? 0);
+  const [bks, progs] = await Promise.all([db.all('books'), db.all('progress')]);
+  const epub = new Map(bks.filter((b) => b.format !== 'pdf').map((b) => [b.id, b]));
+  const prog = progs.filter((p) => epub.has(p.id) && (p.line || p.cfi) && (p.percent || 0) < 0.985)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  for (const p of prog.slice(0, AUTO_HISTORY)) add(p.id, spineOf(p.line || p.cfi));
+  const started = new Set(progs.map((p) => p.id));
+  const fresh = [...epub.values()].filter((b) => !started.has(b.id) && Date.now() - (b.addedAt || 0) < AUTO_NEW_DAYS * 864e5)
+    .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+  for (const b of fresh) add(b.id, 0);
+  return out;
+}
+async function runQueue(gen) {
+  queueRunning = true;
+  try {
+    for (const c of await autoCandidates()) {
+      if (gen !== queueGen || !canAuto() || abMaker.running) return;
+      let src;
+      if (c.id === R.id && R.book) src = { id: c.id, title: R.meta?.title || '', book: R.book };
+      else {
+        const [file, meta] = await Promise.all([db.get('files', c.id), db.get('books', c.id)]);
+        if (!file || !meta) continue;
+        const book = ePub(file.data.slice(0));
+        try { await book.ready; } catch { book.destroy(); continue; }
+        if (!isViLang(book.packaging?.metadata?.language)) { book.destroy(); continue; }
+        src = { id: c.id, title: meta.title || '', book, own: true };
+      }
+      if (c.id === R.id && !bookIsVi()) continue;
+      if (gen !== queueGen) { if (src.own) src.book.destroy(); return; }
+      await findAudiobook(c.id, { rootId: abRoot(), apiKey: abKey() }).catch(() => null);
+      await pruneLocal(c.id, c.from - 1).catch(() => {});
+      makeBook = src;
+      makeAuto = true;
+      await abMaker.start(c.from, AUTO_AHEAD);
+      if (makeBook === src) endMakeBook();
+    }
+  } finally {
+    if (gen === queueGen) queueRunning = false;
+  }
+}
+function autoMake(delay = 3000) {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => {
+    if (!canAuto() || abMaker.running || queueRunning) return;
+    autoSec = R.rendition?.currentLocation()?.start?.index ?? null;
+    if (!vnHave() && !vnAutoNotice) {
+      vnAutoNotice = true;
+      toast(`Đang tải giọng VieNeu (${VIENEU_SIZE}, chỉ 1 lần) để tự tạo sách nói trong máy. Tắt ở Aa → Đọc to → Tự tạo trước khi đọc.`, 'Tắt', () => {
+        settings.abAuto = false; saveSettings(); abQueueStop(); abMaker.stop(); endMakeBook();
+      }, 8000);
+    }
+    runQueue(++queueGen).catch((e) => { queueRunning = false; console.warn('Tự tạo sách nói:', e); });
+  }, delay);
+}
+function abQueueStop() { queueGen++; queueRunning = false; clearTimeout(autoTimer); }
+// Mở app / quay lại app / vừa thêm sách → kiểm tra và tạo dần
+document.addEventListener('visibilitychange', () => { if (!document.hidden) autoMake(5000); });
+setTimeout(() => autoMake(0), 15000);
+if (location.hostname === 'localhost') window.__autoMake = autoMake;
+
 // Tải (lần đầu) & khởi động giọng VieNeu. Trong lúc tải, sách được đọc bằng giọng của máy rồi tự chuyển sang VieNeu.
 let vnLoading = null;
 function prepareVieNeu() {
@@ -2790,12 +3035,14 @@ function prepareVieNeu() {
 }
 if (location.hostname === 'localhost') window.__vn = { speaker: vnSpeaker, stats: () => ({ ...vieneuStats }), cur: () => speaker };
 // Tốc độ tạo giọng so với thời gian đọc: < 1× thì máy tạo không kịp → đọc bị ngắt quãng giữa các câu
+// (đã tính tốc độ đọc đang chọn: đọc 1.25× thì máy phải tạo nhanh hơn 1.25 lần mới kịp)
 function vnSpeedText() {
   const st = vieneuStats;
   if (st.count < 2 || !st.synthMs) return '';
-  const x = st.audioSec / (st.synthMs / 1000);
-  return x >= 1 ? ` · tạo nhanh ${x.toFixed(1)}× giọng đọc` : ` · máy tạo chậm (${x.toFixed(1)}×), đọc có thể ngắt quãng`;
+  const x = st.audioSec / (st.synthMs / 1000) / (settings.ttsRate || 1);
+  return x >= 1 ? ` · tạo kịp, dư ${x.toFixed(2)}× (${st.count} câu)` : ` · máy tạo chậm (${x.toFixed(2)}×, ${st.count} câu), đọc bị chờ giữa các câu`;
 }
+const showVnSpeed = () => { if (vieneuReady() && !vnBroken) showVnState(`Đã tải ✓${vnSpeedText()}`); };
 function showVnState(text) { const el = $('vnState'); if (el) el.textContent = text; }
 if (location.hostname === 'localhost') Object.assign(window, { __dev: deviceSpeaker, __ai: aiSpeaker, __cur: () => speaker, __flash: (c) => flashLine(c) });
 
@@ -3102,19 +3349,27 @@ function markLine(cfi, chapter) {
   saveProgress(chapter ?? $('rChapter').textContent ?? '', true);
 }
 
-function ttsStart() {
-  if (!(R.rendition || R.pdf)) return;
-  stream.ensure(); // mở luồng âm thanh ngay trong lúc bấm nút (trình duyệt chỉ cho phép khi có thao tác chạm)
+// Bộ đọc dùng khi không có sách nói làm sẵn
+function pickSpeaker(noLoad = false) {
   let next = useGoogle() ? googleSpeaker : deviceSpeaker;
   if (!useGoogle() && aiAlways() && aiStored[settings.bgVoice]) next = aiSpeaker; // giọng AI suốt
   if (useVieNeu() && !vnBroken) {
     // Đã có model trong máy → đọc ngay bằng VieNeu; chưa có → đọc tạm bằng giọng khác trong lúc tải
     if (vieneuReady() || vnStoredFlag) next = vnSpeaker;
-    prepareVieNeu().catch(() => {});
+    if (!noLoad) prepareVieNeu().catch(() => {});
   }
+  if (noLoad && document.hidden && bgAiOn() && aiStored[settings.bgVoice]) next = aiSpeaker; // đang khoá máy
+  return next;
+}
+function ttsStart() {
+  if (!(R.rendition || R.pdf)) return;
+  // Có sách nói làm sẵn cho chương này → phát tệp âm thanh (mượt, nghe được khi khoá máy)
+  let next = abReady() ? abSpeaker : pickSpeaker();
+  if (next !== abSpeaker) stream.ensure(); // mở luồng âm thanh ngay trong lúc bấm nút (trình duyệt chỉ cho phép khi có thao tác chạm)
   if (!next) { toast('Trình duyệt này không hỗ trợ đọc to'); return; }
   if (speaker && speaker !== next) speaker.stop(true);
   speaker = next;
+  if (speaker === vnSpeaker && abMaker.running && makeAuto) { abQueueStop(); abMaker.stop(); endMakeBook(); } // nhường máy cho giọng VieNeu đang đọc
   if (speaker === googleSpeaker && !gKey()) {
     toast('Chưa có khoá giọng Google — nhập ở Aa → Khoá giọng Google', null, null, 6000);
     return;
@@ -3124,7 +3379,7 @@ function ttsStart() {
   }
   speaker.start(R.kind === 'pdf' ? pdfProvider() : epubProvider());
   // Tải/khởi động sẵn giọng AI nhẹ để đọc tiếp khi khoá màn hình (kể cả khi đang đọc bằng VieNeu — VieNeu nặng máy)
-  prepareBackgroundVoice();
+  if (speaker !== abSpeaker) prepareBackgroundVoice();
 }
 let vnStoredFlag = false;
 vieneuStored().then((ok) => { vnStoredFlag = ok; }).catch(() => {});
@@ -3167,6 +3422,7 @@ async function fillVoices() {
   $('gKeyBtn').textContent = key ? 'Đổi' : 'Nhập khoá';
   $('ttsEngineSel').value = settings.ttsEngine || 'auto';
   fillVieNeu();
+  fillAb();
   $('bgVoiceSel').value = settings.bgVoice || 'off';
   $('openVoiceSel').value = settings.openVoice || 'device';
   $('ttsRateSel').value = String(settings.ttsRate);
@@ -3236,6 +3492,42 @@ $('gKeyBtn').onclick = async () => {
   if (settings.ttsEngine === 'device') { settings.ttsEngine = 'auto'; saveSettings(); }
   fillVoices();
 };
+// ----- Sách nói làm sẵn: bật/tắt, đặt thư mục -----
+function fillAb() {
+  $('abUseSel').value = settings.abUse === false ? '0' : '1';
+  $('abAutoSel').value = settings.abAuto === false ? '0' : '1';
+  $('abFolderState').textContent = abRoot() ? 'Đã đặt ✓' : 'Thư mục Google Drive chứa sách nói tạo trên máy tính';
+  $('abFolderBtn').textContent = abRoot() ? 'Đổi' : 'Đặt link';
+  showAbState();
+  showMakeState();
+}
+$('abMakeBtn').onclick = () => toggleMake();
+$('abAutoSel').onchange = (e) => {
+  settings.abAuto = e.target.value !== '0';
+  saveSettings();
+  if (!settings.abAuto && abMaker.running && makeAuto) { abQueueStop(); abMaker.stop(); endMakeBook(); } else autoMake(500);
+};
+$('abUseSel').onchange = (e) => {
+  settings.abUse = e.target.value !== '0';
+  saveSettings();
+  if (speaker === abSpeaker && abSpeaker.state !== 'idle' && !settings.abUse) { abSpeaker.stop(true); ttsStart(); }
+  if (R.id) abLoad(R.id); else showAbState();
+};
+$('abFolderBtn').onclick = async () => {
+  const v = prompt('Dán link thư mục "Tree Sách nói" trên Google Drive (thư mục phải để "Ai có link đều xem được"):', abRoot() ? `https://drive.google.com/drive/folders/${abRoot()}` : '');
+  if (v == null) return;
+  const id = folderIdFrom(v);
+  if (v.trim() && !id) { toast('Link không đúng — cần link thư mục dạng drive.google.com/drive/folders/…', null, null, 6000); return; }
+  settings.abFolder = id;
+  saveSettings();
+  try { await sync.setPref('abFolder', id); } catch { /* chưa đăng nhập: chỉ lưu trên máy này */ }
+  await abClearAll();
+  fillAb();
+  if (R.id) {
+    const m = await abLoad(R.id, true);
+    toast(m ? `Đã tìm thấy sách nói cho cuốn này (${m.chapters.length} chương)` : 'Đã lưu thư mục. Cuốn đang mở chưa có sách nói trong thư mục đó.', null, null, 5000);
+  }
+};
 // ----- Giọng VieNeu: chọn giọng, nghe thử, tự nhận ngôn ngữ sách -----
 const VN_STYLE = { tu_nhien: 'tự nhiên', tin_tuc: 'tin tức', doc_truyen: 'kể chuyện' };
 async function fillVieNeu() {
@@ -3249,7 +3541,8 @@ async function fillVieNeu() {
     sel.innerHTML = list.map((v) => `<option value="${esc(v.id)}">${v.featured ? '★ ' : ''}${esc(v.id)} · ${esc(v.description.replace(/^(Nam|Nữ) · (\S+) · .*$/, '$1 · $2'))} · ${esc(VN_STYLE[v.style] || '')}</option>`).join('');
   }
   sel.value = settings.vnVoice || VIENEU_DEFAULT_VOICE;
-  if (vnLoading == null) showVnState(vieneuReady() ? `Đã tải ✓${vnSpeedText()}` : vnBroken ? 'Máy này không đủ bộ nhớ — dùng giọng của máy' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
+  if (vieneuReady()) showVnSpeed(); // (vnLoading vẫn giữ lời hứa đã xong → không dựa vào nó)
+  else if (vnLoading == null) showVnState(vnBroken ? 'Máy này không đủ bộ nhớ — dùng giọng của máy' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
 }
 $('vnVoiceSel').onchange = (e) => {
   settings.vnVoice = e.target.value;

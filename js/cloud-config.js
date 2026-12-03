@@ -26,6 +26,8 @@ export const cloudConfig = {
   // Kho sách thêm (cũng của dovantrinh@gmail.com, để "Ai có link đều xem được"). Mỗi kho hiện thành 1 mục
   // trong thư viện chung và được gộp vào cùng tệp danh mục ở trên. Thêm kho: thêm 1 dòng { id, name }.
   // Kho dạng thư viện Calibre (Thể loại/Tác giả/Tên sách/…) được tự rút gọn: bỏ tầng thư mục chỉ chứa 1 cuốn.
+  // Thư mục sách nói làm sẵn (tools/sach-noi): "Ai có link đều xem được". Mỗi máy cũng có thể tự đặt ở Aa → Đọc to.
+  audiobookFolderId: '',
   extraLibraries: [
     { id: '1BL3RMDMUHNiU2-r5ylGk79brBe2_gkek', name: 'Tree Ebook 2' }, // "Ebook sách" ở thư mục gốc Drive, thêm 25/11/2026
   ],

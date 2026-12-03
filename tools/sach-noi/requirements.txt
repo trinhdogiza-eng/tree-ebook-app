@@ -1,0 +1,3 @@
+vieneu>=3.8.6,<4
+lameenc>=1.7
+lxml>=5

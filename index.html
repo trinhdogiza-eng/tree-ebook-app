@@ -208,6 +208,28 @@
       </div>
       <div class="set-tab" data-tab="voice" hidden>
       <div class="setting">
+        <span>Sách nói làm sẵn<br><small class="hint" id="abState">Chưa có thư mục sách nói</small></span>
+        <select id="abUseSel">
+          <option value="1">Dùng khi có</option>
+          <option value="0">Không dùng</option>
+        </select>
+      </div>
+      <div class="setting">
+        <span>Tự tạo trước khi đọc<br><small class="hint">Sách mới tải và 5 truyện đọc gần nhất: tạo sẵn vài chương bằng VieNeu khi app đang mở (tự tải giọng VieNeu 1 lần qua Wi‑Fi)</small></span>
+        <select id="abAutoSel">
+          <option value="1">Bật</option>
+          <option value="0">Tắt</option>
+        </select>
+      </div>
+      <div class="setting">
+        <span>Tạo sách nói trong máy<br><small class="hint" id="abMakeState"></small></span>
+        <button type="button" id="abMakeBtn" class="btn small">🎙 Tạo</button>
+      </div>
+      <div class="setting">
+        <span>Thư mục sách nói<br><small class="hint" id="abFolderState">Thư mục Google Drive chứa sách nói tạo trên máy tính</small></span>
+        <button type="button" id="abFolderBtn" class="btn small">Đặt link</button>
+      </div>
+      <div class="setting">
         <span>Bộ đọc</span>
         <select id="ttsEngineSel">
           <option value="auto">Tự động (Google nếu có khoá)</option>
@@ -245,7 +267,6 @@
         <span>Khi khoá màn hình<br><small class="hint">hoặc chuyển app</small></span>
         <select id="bgVoiceSel">
           <option value="vi_VN-vais1000-medium">Đọc tiếp bằng giọng AI rõ (tải 63 MB)</option>
-          <option value="vi_VN-vivos-x_low">Đọc tiếp bằng giọng AI nhẹ (tải 28 MB)</option>
           <option value="off">Dừng đọc</option>
         </select>
       </div>
