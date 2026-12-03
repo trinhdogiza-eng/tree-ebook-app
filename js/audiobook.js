@@ -92,6 +92,21 @@ export async function saveLocalChapter(bookId, meta, ch, blob) {
   } else books.set(bookId, { folderId: null, files: new Map(), manifest: { ...m } });
   return books.get(bookId).manifest;
 }
+// Xoá các chương tự tạo nằm trước chương minIndex (đã nghe qua) — giữ máy nhẹ
+export async function pruneLocal(bookId, minIndex) {
+  const m = await localManifest(bookId);
+  if (!m) return;
+  const drop = m.chapters.filter((c) => c.index < minIndex);
+  if (!drop.length) return;
+  try {
+    const c = await caches.open(CACHE);
+    for (const ch of drop) await c.delete(keyFor(bookId, `local/${ch.file}`));
+  } catch { /* bỏ qua */ }
+  m.chapters = m.chapters.filter((c) => c.index >= minIndex);
+  await cachePut(bookId, 'local/sach-noi.json', new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/json' } }));
+  const e = books.get(bookId);
+  if (e) e.manifest.chapters = e.manifest.chapters.filter((c) => !(c.local && c.index < minIndex));
+}
 export async function localChapterBlob(bookId, file) {
   const r = await cacheGet(bookId, `local/${file}`);
   return r ? r.blob() : null;

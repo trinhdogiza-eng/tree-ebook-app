@@ -144,3 +144,24 @@ test('tự tạo trước: truyện đang đọc có sẵn giọng VieNeu thì t
   await page.evaluate(() => window.__autoMake?.(0));
   await expect.poll(() => page.evaluate(() => window.__R.ab?.chapters.map((c) => c.index).join(',')), { timeout: 30_000 }).toBe('0,1,2,3');
 });
+
+test('tự tạo dần: sách mới tải về (chưa mở) cũng được tạo sẵn vài chương đầu', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'chỉ cần chạy 1 lần');
+  await page.goto('/');
+  await page.evaluate(() => {
+    window.__vnStored = true;
+    window.__maker.synth = async () => ({ wav: new Float32Array(48000).map((_, i) => 0.3 * Math.sin(i / 10)), sampleRate: 48000 });
+  });
+  await addBook(page, await makeEpub({ title: 'Sách mới A', chapters: 6, paras: 2 }), 'a.epub');
+  await page.locator('#fileInput').setInputFiles({ name: 'b.epub', mimeType: 'application/epub+zip', buffer: await makeEpub({ title: 'Sách mới B', chapters: 3, paras: 2 }) });
+  await expect(page.locator('#bookGrid .book')).toHaveCount(2);
+  await page.evaluate(() => window.__autoMake(0));
+  const made = () => page.evaluate(async () => {
+    const out = [];
+    const c = await caches.open('tree-sach-noi-v1');
+    for (const r of await c.keys()) { const p = new URL(r.url).pathname.split('/'); if (p[3]?.endsWith('.mp3')) out.push(p[3]); }
+    return out.length;
+  });
+  // A: 4 chương đầu, B: cả 3 chương
+  await expect.poll(made, { timeout: 30_000 }).toBe(7);
+});

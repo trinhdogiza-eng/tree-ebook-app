@@ -71,11 +71,15 @@ export class AudiobookMaker {
     let synthSec = 0, audioSec = 0;
     try {
       const { Mp3Encoder } = await loadLame();
-      for (let idx = from; idx < this.sectionCount() && this.made < max; idx++) {
+      // max = số chương có chữ cần có sẵn tính từ `from` (chương đã có cũng tính) → chỉ tạo phần còn thiếu trong khoảng đó
+      let seen = 0;
+      for (let idx = from; idx < this.sectionCount() && seen < max; idx++) {
         if (gen !== this.gen) return;
-        if (this.hasChapter(idx)) continue;
+        if (this.hasChapter(idx)) { seen++; continue; }
         const segs = (await this.chapterSegs(idx)).filter((s) => s.text);
+        if (gen !== this.gen) return;
         if (!segs.length) continue;
+        seen++;
         const enc = new Mp3Encoder(1, SR, KBPS);
         const parts = [];
         const sents = [];
