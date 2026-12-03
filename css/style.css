@@ -491,3 +491,5 @@ body[data-theme="dark"] .cp-bend { background: linear-gradient(to right, transpa
 .book img { -webkit-touch-callout: none; -webkit-user-drag: none; pointer-events: none; }
 .book-menu h3 { margin: 0 0 4px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .book-menu .dialog-body { display: flex; flex-direction: column; gap: 8px; }
+/* Thanh trên/dưới khi đọc, thanh đọc to: chạm giữ không chọn chữ (Android bật bảng tra từ điển che trang) */
+.reader-bar, #ttsBar, .topbar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

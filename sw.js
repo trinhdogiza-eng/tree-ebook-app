@@ -1,5 +1,5 @@
 // Service worker: lưu sẵn giao diện và thư viện để app mở được khi không có mạng.
-const CACHE = 'epub-reader-v88';
+const CACHE = 'epub-reader-v89';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/db.js', 'js/sync.js', 'js/cloud-config.js', 'js/pdf-reader.js', 'js/read-aloud.js', 'js/mobi-convert.js', 'js/picker.js', 'js/library-categories.js', 'js/telemetry.js', 'js/vieneu.js', 'js/typeset.js',
   'fonts/literata/literata-latin-400-normal.woff2', 'fonts/literata/literata-latin-400-italic.woff2', 'fonts/literata/literata-latin-700-normal.woff2', 'fonts/literata/literata-latin-700-italic.woff2',
@@ -43,14 +43,17 @@ self.addEventListener('fetch', (e) => {
     // cache: 'no-cache' → luôn hỏi lại máy chủ, không dùng bản HTTP-cache cũ (GitHub Pages cho cache 10 phút).
     // Trang cô lập (COOP/COEP) chặn khung Google Picker (docs.google.com) → mở "?chon-sach" thì không cô lập
     const isPage = req.mode === 'navigate' && !url.searchParams.has('chon-sach');
+    // Trang đã cô lập thì Chrome (Android) chỉ chạy Web Worker khi tệp worker cũng có COEP —
+    // thiếu là worker giọng VieNeu (và các luồng của onnxruntime) không chạy: "Không chạy được giọng VieNeu"
+    const isWorker = req.destination === 'worker' || req.destination === 'sharedworker';
     e.respondWith(
       fetch(req, { cache: 'no-cache' }).then((res) => {
         // Từ điển phát âm VieNeu (18 MB) đã được tự lưu riêng trong bộ nhớ đệm 'vieneu-…' → không lưu trùng
         if (res.ok && !url.pathname.endsWith('.gz')) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-        return isPage ? isolate(res) : res;
+        return isPage || isWorker ? isolate(res) : res;
       }).catch(() => caches.match(req, { ignoreSearch: true })
-        .then((r) => r || caches.match('index.html'))
-        .then((r) => (isPage && r ? isolate(r) : r))),
+        .then((r) => r || (isWorker ? r : caches.match('index.html')))
+        .then((r) => ((isPage || isWorker) && r ? isolate(r) : r))),
     );
   } else if (CDN_HOSTS.includes(url.hostname)) {
     // Thư viện có phiên bản cố định: dùng bộ nhớ đệm trước
