@@ -37,7 +37,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # Máy ubuntu-latest đã có sẵn Android SDK (ANDROID_HOME), gradle tự tải phần còn thiếu
       - name: npm ci + cap sync
         run: |
           set -o pipefail
