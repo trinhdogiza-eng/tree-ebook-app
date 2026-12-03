@@ -1,0 +1,96 @@
+# Build app Android (Capacitor) → tệp APK cài thẳng.
+# - Đẩy lên nhánh bất kỳ (có sửa android-app hoặc js/native-speech.js): build và lưu APK ở mục Artifacts của lần chạy.
+# - Trên main: đăng thêm lên trang Releases, bản "android-moi-nhat" (link tải cố định cho điện thoại).
+name: app-android
+
+on:
+  push:
+    paths:
+      - 'android-app/**'
+      - 'icons/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npx cap sync android
+      # Khoá ký cố định (để bản mới cài đè bản cũ): secret ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD nếu có,
+      # không thì tự tạo 1 lần và giữ trong cache (cache hết hạn sau 7 ngày không build → cần gỡ app cũ 1 lần).
+      - name: Khôi phục khoá ký
+        id: ks
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.tree-keystore
+          key: tree-keystore-v1
+      - name: Chuẩn bị khoá ký
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          mkdir -p ~/.tree-keystore
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/.tree-keystore/tree.jks
+            echo "$KS_PASS" > ~/.tree-keystore/pass
+          elif [ ! -f ~/.tree-keystore/tree.jks ]; then
+            PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore ~/.tree-keystore/tree.jks -storepass "$PASS" -keypass "$PASS" -alias tree \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Tree Ebook, O=Tree Ebook, C=VN"
+            echo "$PASS" > ~/.tree-keystore/pass
+          fi
+          echo "TREE_KEYSTORE=$HOME/.tree-keystore/tree.jks" >> "$GITHUB_ENV"
+          echo "::add-mask::$(cat ~/.tree-keystore/pass)"
+          echo "TREE_KEYSTORE_PASSWORD=$(cat ~/.tree-keystore/pass)" >> "$GITHUB_ENV"
+      - name: Lưu khoá ký vào cache
+        if: steps.ks.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.tree-keystore
+          key: tree-keystore-v1
+      - name: Build APK
+        working-directory: android-app/android
+        env:
+          TREE_VERSION_CODE: ${{ github.run_number }}
+          TREE_VERSION_NAME: 1.0.${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/TreeEbook.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TreeEbook-apk
+          path: android-app/dist/TreeEbook.apk
+      - name: Đăng lên Releases (chỉ nhánh main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view android-moi-nhat >/dev/null 2>&1 || gh release create android-moi-nhat --title "Tree Ebook cho Android (bản mới nhất)" --notes "Tải TreeEbook.apk về điện thoại Android rồi mở để cài. Bản mới cài đè lên bản cũ, không mất sách."
+          gh release upload android-moi-nhat dist/TreeEbook.apk --clobber
+          gh release edit android-moi-nhat --notes "Bản 1.0.${{ github.run_number }} — tải TreeEbook.apk về điện thoại Android rồi mở để cài (cho phép cài từ nguồn này nếu máy hỏi). Bản mới cài đè lên bản cũ, không mất sách."

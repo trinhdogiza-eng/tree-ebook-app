@@ -2,6 +2,8 @@
 // bằng 1 thẻ <audio>, tô câu theo mốc thời gian, tự sang chương sau, hết phần có sách nói thì đọc tiếp bằng bộ đọc khác.
 const { test, expect } = require('@playwright/test');
 const { serveApp, realErrors, makeEpub, addBook, openFirstBook } = require('../helpers');
+// Các thử nghiệm đọc to trên web đã tắt mặc định → bật lại để kiểm thử
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('treeExperiments', '1')); });
 
 const ROOT = 'rootFolder1234567890';
 const FOLDER = 'bookFolder1234567890';
