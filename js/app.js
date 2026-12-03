@@ -17,8 +17,8 @@ import {
 } from './vieneu.js';
 
 /* global ePub */
-const APP_VERSION = '2.37';
-const APP_BUILD = 90; // phải trùng số trong CACHE của sw.js ('epub-reader-v90') — tăng mỗi lần phát hành
+const APP_VERSION = '2.38';
+const APP_BUILD = 91; // phải trùng số trong CACHE của sw.js ('epub-reader-v91') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -2715,7 +2715,7 @@ const googleSpeaker = new CloudSpeaker(speakerOpts);
 const aiSpeaker = new AiSpeaker({ ...speakerOpts, getAiVoice: () => settings.bgVoice || AI_DEFAULT_VOICE });
 const vnSpeaker = new VieNeuSpeaker({
   ...speakerOpts,
-  onSegment: (seg) => { speakerOpts.onSegment(seg); checkVnSpeed(); },
+  onSegment: (seg) => { speakerOpts.onSegment(seg); checkVnSpeed(); showVnSpeed(); },
   getVieNeuVoice: () => settings.vnVoice || VIENEU_DEFAULT_VOICE,
   onError: (msg) => { if (isMemoryError(msg)) vieneuFallback(); else toast(`Giọng VieNeu: ${msg}`, null, null, 6000); },
 });
@@ -2790,12 +2790,14 @@ function prepareVieNeu() {
 }
 if (location.hostname === 'localhost') window.__vn = { speaker: vnSpeaker, stats: () => ({ ...vieneuStats }), cur: () => speaker };
 // Tốc độ tạo giọng so với thời gian đọc: < 1× thì máy tạo không kịp → đọc bị ngắt quãng giữa các câu
+// (đã tính tốc độ đọc đang chọn: đọc 1.25× thì máy phải tạo nhanh hơn 1.25 lần mới kịp)
 function vnSpeedText() {
   const st = vieneuStats;
   if (st.count < 2 || !st.synthMs) return '';
-  const x = st.audioSec / (st.synthMs / 1000);
-  return x >= 1 ? ` · tạo nhanh ${x.toFixed(1)}× giọng đọc` : ` · máy tạo chậm (${x.toFixed(1)}×), đọc có thể ngắt quãng`;
+  const x = st.audioSec / (st.synthMs / 1000) / (settings.ttsRate || 1);
+  return x >= 1 ? ` · tạo kịp, dư ${x.toFixed(2)}× (${st.count} câu)` : ` · máy tạo chậm (${x.toFixed(2)}×, ${st.count} câu), đọc bị chờ giữa các câu`;
 }
+const showVnSpeed = () => { if (vieneuReady() && !vnBroken) showVnState(`Đã tải ✓${vnSpeedText()}`); };
 function showVnState(text) { const el = $('vnState'); if (el) el.textContent = text; }
 if (location.hostname === 'localhost') Object.assign(window, { __dev: deviceSpeaker, __ai: aiSpeaker, __cur: () => speaker, __flash: (c) => flashLine(c) });
 
@@ -3249,7 +3251,8 @@ async function fillVieNeu() {
     sel.innerHTML = list.map((v) => `<option value="${esc(v.id)}">${v.featured ? '★ ' : ''}${esc(v.id)} · ${esc(v.description.replace(/^(Nam|Nữ) · (\S+) · .*$/, '$1 · $2'))} · ${esc(VN_STYLE[v.style] || '')}</option>`).join('');
   }
   sel.value = settings.vnVoice || VIENEU_DEFAULT_VOICE;
-  if (vnLoading == null) showVnState(vieneuReady() ? `Đã tải ✓${vnSpeedText()}` : vnBroken ? 'Máy này không đủ bộ nhớ — dùng giọng của máy' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
+  if (vieneuReady()) showVnSpeed(); // (vnLoading vẫn giữ lời hứa đã xong → không dựa vào nó)
+  else if (vnLoading == null) showVnState(vnBroken ? 'Máy này không đủ bộ nhớ — dùng giọng của máy' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
 }
 $('vnVoiceSel').onchange = (e) => {
   settings.vnVoice = e.target.value;
