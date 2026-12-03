@@ -165,3 +165,12 @@ test('tự tạo dần: sách mới tải về (chưa mở) cũng được tạo
   // A: 4 chương đầu, B: cả 3 chương
   await expect.poll(made, { timeout: 30_000 }).toBe(7);
 });
+
+test('tự tạo dần: máy chưa có giọng VieNeu thì tự tải (báo cho người dùng, có nút Tắt)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'chỉ cần chạy 1 lần');
+  await page.goto('/');
+  await addBook(page, await makeEpub({ title: 'Sách mới C', chapters: 2, paras: 2 }));
+  await expect(page.locator('#toastMsg')).toHaveText(/Đang tải giọng VieNeu .* tự tạo sách nói/, { timeout: 10_000 });
+  await page.click('#toastAction');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('settings')).abAuto)).toBe(false);
+});

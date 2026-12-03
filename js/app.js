@@ -2878,7 +2878,7 @@ const abMaker = new AudiobookMaker({
       if (isMemoryError(msg)) vieneuFallback();
       makeInfo = `Lỗi khi tạo: ${msg}`;
       if (!makeAuto) toast(`Tạo sách nói bị lỗi: ${msg}`, null, null, 7000);
-      else console.warn('Tự tạo sách nói:', msg);
+      else { console.warn('Tự tạo sách nói:', msg); autoFailAt = Date.now(); abQueueStop(); } // lỗi (mất mạng…) → nghỉ 10 phút rồi thử lại
     } else makeInfo = reason === 'done' ? (made ? `Đã tạo xong ${made} chương` : '') : made ? `Đã dừng (xong ${made} chương)` : '';
     if (reason === 'done' && made && !makeAuto) toast(`Đã tạo xong ${made} chương sách nói`, null, null, 5000);
     showMakeState();
@@ -2921,9 +2921,18 @@ if (location.hostname === 'localhost') window.__maker = abMaker;
 const AUTO_AHEAD = IS_PHONE_UA ? 2 : 4;
 const AUTO_HISTORY = 5;
 const AUTO_NEW_DAYS = 14;
-let autoTimer = null, autoSec = null, queueGen = 0, queueRunning = false;
-const canAuto = () => settings.abAuto !== false && abOn() && !vnBroken && !document.hidden
-  && (vnStoredFlag || vieneuReady() || (location.hostname === 'localhost' && window.__vnStored))
+let autoTimer = null, autoSec = null, queueGen = 0, queueRunning = false, autoFailAt = 0;
+const vnHave = () => vnStoredFlag || vieneuReady() || (location.hostname === 'localhost' && window.__vnStored);
+// Chưa có giọng VieNeu: tự tải (230 MB, 1 lần) khi không dùng dữ liệu di động / không bật tiết kiệm dữ liệu
+const netOk = () => {
+  const c = navigator.connection;
+  if (!c) return true; // iPhone không cho biết loại mạng
+  if (c.saveData) return false;
+  return !['cellular', 'bluetooth', 'wimax'].includes(c.type);
+};
+let vnAutoNotice = false;
+const canAuto = () => settings.abAuto !== false && abOn() && !vnBroken && !document.hidden && Date.now() - autoFailAt > 10 * 60e3
+  && (vnHave() || netOk())
   && !(speaker === vnSpeaker && vnSpeaker.state === 'playing');
 const isViLang = (lang) => !lang || /^vi\b/i.test(lang);
 const spineOf = (cfi) => { try { return cfi ? new ePub.CFI(cfi).spinePos : 0; } catch { return 0; } };
@@ -2977,6 +2986,12 @@ function autoMake(delay = 3000) {
   autoTimer = setTimeout(() => {
     if (!canAuto() || abMaker.running || queueRunning) return;
     autoSec = R.rendition?.currentLocation()?.start?.index ?? null;
+    if (!vnHave() && !vnAutoNotice) {
+      vnAutoNotice = true;
+      toast(`Đang tải giọng VieNeu (${VIENEU_SIZE}, chỉ 1 lần) để tự tạo sách nói trong máy. Tắt ở Aa → Đọc to → Tự tạo trước khi đọc.`, 'Tắt', () => {
+        settings.abAuto = false; saveSettings(); abQueueStop(); abMaker.stop(); endMakeBook();
+      }, 8000);
+    }
     runQueue(++queueGen).catch((e) => { queueRunning = false; console.warn('Tự tạo sách nói:', e); });
   }, delay);
 }
