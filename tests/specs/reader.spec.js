@@ -151,27 +151,7 @@ test('khung đọc đổi chiều cao (iPhone bù khoảng hụt màn hình): d�
   expect(Math.abs(r.frame - r.viewer)).toBeLessThanOrEqual(2);
 });
 
-test('tab Tệp: hiện thông tin tệp sách và tải/chia sẻ được tệp gốc', async ({ page }) => {
-  await page.goto('/');
-  await addBook(page, await makeEpub({ title: 'Gốc đa đầu làng' }));
-  await openFirstBook(page);
-  await settled(page);
-  await page.click('#btnSettings');
-  await page.click('.set-tabs [data-tab="file"]');
-  await expect(page.locator('#fileInfo')).toContainText('Gốc đa đầu làng');
-  await expect(page.locator('#fileInfo')).toContainText('EPUB');
-  await expect(page.locator('#btnDriveLink')).toHaveText(/Tạo link chia sẻ/);
-  // Trình duyệt máy tính không có navigator.share với tệp → tải xuống
-  await page.evaluate(() => { delete navigator.share; delete navigator.canShare; });
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnShareFile')]);
-  await expect(page.locator('#fileHint')).toContainText('Gốc đa đầu làng.epub');
-  // (Chromium không đầu báo tên tệp blob là "download", nên kiểm tra nội dung: tệp EPUB là zip, bắt đầu bằng "PK")
-  const fs = require('fs');
-  const head = fs.readFileSync(await dl.path()).subarray(0, 2).toString();
-  expect(head).toBe('PK');
-});
-
-test('tab Tệp: tạo link chia sẻ thật qua Google Drive (không phải link blob:)', async ({ page }) => {
+test('menu nhấn giữ: tạo link chia sẻ thật qua Google Drive (không phải link blob:)', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('cloudSession', JSON.stringify({ provider: 'gdrive', email: 'a@b.c', accessToken: 't', expiresAt: Date.now() + 3600e3, scope: 'drive.file' }));
   });
@@ -185,16 +165,16 @@ test('tab Tệp: tạo link chia sẻ thật qua Google Drive (không phải lin
   });
   await page.goto('/');
   await addBook(page, await makeEpub({ title: 'Gốc đa đầu làng' }));
-  await openFirstBook(page);
-  await settled(page);
   await page.evaluate(() => { delete navigator.share; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
-  await page.click('#btnSettings');
-  await page.click('.set-tabs [data-tab="file"]');
-  await page.click('#btnDriveLink');
+  const box = await page.locator('#bookGrid .book').first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 40);
+  await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up();
+  await page.click('#bmLink');
   await expect.poll(() => page.evaluate(() => window.__copied)).toBe('https://drive.google.com/file/d/abc123/view?usp=sharing');
   expect(calls).toContain('POST /upload/drive/v3/files');
   expect(calls).toContain('POST /drive/v3/files/abc123/permissions');
-  await expect(page.locator('#btnDriveLink')).toHaveText(/Gửi link/);
+  // Tab Tệp trong Aa đã bỏ
+  expect(await page.locator('.set-tabs [data-tab="file"]').count()).toBe(0);
 });
 
 test('thư viện: nhấn giữ 1 cuốn mở menu của app (không phải menu ảnh của iOS), chia sẻ được tệp', async ({ page }) => {

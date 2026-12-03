@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Tree Ebook">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg?v=2" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
+  <link rel="icon" href="icons/icon-192.png?v=3" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png?v=3">
   <link rel="stylesheet" href="css/style.css">
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js"></script>
@@ -24,7 +24,7 @@
   <!-- ============ THƯ VIỆN ============ -->
   <section id="library" class="view active">
     <header class="topbar">
-      <h1 class="brand"><img src="icons/icon.svg?v=2" alt="" width="34" height="34"><span>Tree Ebook<small>của Trình Đỗ</small></span></h1>
+      <h1 class="brand"><img src="icons/icon-64.png?v=3" alt="" width="34" height="34"><span>Tree Ebook<small>của Trình Đỗ</small></span></h1>
       <div class="actions">
         <button id="btnAccount" class="chip" title="Tài khoản đồng bộ">
           <span class="dot" id="syncDot"></span><span id="accountLabel">Đồng bộ</span>
@@ -120,7 +120,6 @@
         <button type="button" role="tab" data-tab="text" class="on">Văn bản</button>
         <button type="button" role="tab" data-tab="page">Trang</button>
         <button type="button" role="tab" data-tab="voice">Đọc to</button>
-        <button type="button" role="tab" data-tab="file">Tệp</button>
       </div>
       <div class="set-body">
       <div class="set-tab" data-tab="text">
@@ -207,25 +206,25 @@
       <button type="button" class="btn stats-btn" id="btnErrLog">🐞 Nhật ký lỗi</button>
       </div>
       <div class="set-tab" data-tab="voice" hidden>
-      <div class="setting">
+      <div class="setting exp">
         <span>Sách nói làm sẵn<br><small class="hint" id="abState">Chưa có thư mục sách nói</small></span>
         <select id="abUseSel">
           <option value="1">Dùng khi có</option>
           <option value="0">Không dùng</option>
         </select>
       </div>
-      <div class="setting">
+      <div class="setting exp">
         <span>Tự tạo trước khi đọc<br><small class="hint">Sách mới tải và 5 truyện đọc gần nhất: tạo sẵn vài chương bằng VieNeu khi app đang mở (tự tải giọng VieNeu 1 lần qua Wi‑Fi)</small></span>
         <select id="abAutoSel">
           <option value="1">Bật</option>
           <option value="0">Tắt</option>
         </select>
       </div>
-      <div class="setting">
+      <div class="setting exp">
         <span>Tạo sách nói trong máy<br><small class="hint" id="abMakeState"></small></span>
         <button type="button" id="abMakeBtn" class="btn small">🎙 Tạo</button>
       </div>
-      <div class="setting">
+      <div class="setting exp">
         <span>Thư mục sách nói<br><small class="hint" id="abFolderState">Thư mục Google Drive chứa sách nói tạo trên máy tính</small></span>
         <button type="button" id="abFolderBtn" class="btn small">Đặt link</button>
       </div>
@@ -235,7 +234,7 @@
           <option value="auto">Tự động (Google nếu có khoá)</option>
           <option value="google">Giọng Google</option>
           <option value="device">Giọng của máy</option>
-          <option value="vieneu">Giọng VieNeu (AI tiếng Việt, chạy trong máy)</option>
+          <option value="vieneu" class="exp">Giọng VieNeu (AI tiếng Việt, chạy trong máy)</option>
         </select>
       </div>
       <div class="setting vn-only" hidden>
@@ -256,14 +255,14 @@
         <span>Giọng đọc</span>
         <select id="ttsVoiceSel"></select>
       </div>
-      <div class="setting">
+      <div class="setting exp">
         <span>Giọng khi mở app</span>
         <select id="openVoiceSel">
           <option value="device">Giọng Google của máy</option>
           <option value="ai">Giọng AI (không đổi giọng khi khoá máy)</option>
         </select>
       </div>
-      <div class="setting">
+      <div class="setting exp">
         <span>Khi khoá màn hình<br><small class="hint">hoặc chuyển app</small></span>
         <select id="bgVoiceSel">
           <option value="vi_VN-vais1000-medium">Đọc tiếp bằng giọng AI rõ (tải 63 MB)</option>
@@ -284,16 +283,6 @@
           <option value="2">2×</option>
         </select>
       </div>
-      </div>
-      <div class="set-tab" data-tab="file" hidden>
-        <div class="file-info" id="fileInfo"></div>
-        <div class="row file-actions">
-          <button type="button" class="btn primary" id="btnShareFile">📤 Chia sẻ / Lưu tệp sách</button>
-        </div>
-        <div class="row file-actions" id="driveLinkRow">
-          <button type="button" class="btn" id="btnDriveLink">🔗 Tạo link chia sẻ</button>
-        </div>
-        <p class="hint" id="fileHint"></p>
       </div>
       <p class="hint version" id="storageInfo"></p>
       <p class="hint version" id="kindleInfo"></p>

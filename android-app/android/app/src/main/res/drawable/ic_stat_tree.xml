@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Biểu tượng nhỏ trên thanh thông báo: quyển sách mở (trắng) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M12,6.5C10.4,5.3 8,4.8 5.5,4.8 4.4,4.8 3.3,4.9 2.3,5.2V19.4C3.3,19.1 4.4,19 5.5,19 8,19 10.4,19.5 12,20.7 13.6,19.5 16,19 18.5,19 19.6,19 20.7,19.1 21.7,19.4V5.2C20.7,4.9 19.6,4.8 18.5,4.8 16,4.8 13.6,5.3 12,6.5ZM11,18.2C9.5,17.5 7.6,17.2 5.5,17.2 5,17.2 4.5,17.2 4,17.3V6.9C4.5,6.8 5,6.8 5.5,6.8 7.5,6.8 9.6,7.3 11,8.3ZM20,17.3C19.5,17.2 19,17.2 18.5,17.2 16.4,17.2 14.5,17.5 13,18.2V8.3C14.4,7.3 16.5,6.8 18.5,6.8 19,6.8 19.5,6.8 20,6.9Z"/>
+</vector>

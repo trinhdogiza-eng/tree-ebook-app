@@ -6,6 +6,8 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const { serveApp, realErrors, makeEpub, addBook, openFirstBook } = require('../helpers');
+// Các thử nghiệm đọc to trên web đã tắt mặc định → bật lại để kiểm thử
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('treeExperiments', '1')); });
 
 const HF_DIR = process.env.VIENEU_HF_DIR;
 
