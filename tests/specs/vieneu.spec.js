@@ -74,6 +74,41 @@ test('cài đặt: chọn bộ đọc VieNeu hiện danh sách giọng và tự 
   expect(realErrors(errors).filter((e) => !/VieNeu/.test(e))).toEqual([]);
 });
 
+test('máy thiếu bộ nhớ (iPhone): thử lại với mức bộ nhớ nhỏ hơn rồi tự đọc bằng giọng của máy', async ({ page }) => {
+  const errors = await serveApp(page);
+  await routeHf(page);
+  // Worker giả: lần nào khởi động cũng báo lỗi bộ nhớ như Safari iPhone
+  await page.route('**/vieneu/worker.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `
+    const bc = new BroadcastChannel('vn-probe');
+    self.onmessage = ({ data }) => {
+      if (data.type === 'load') { bc.postMessage(data.maxMB); self.postMessage({ type: 'error', msg: 'no available backend found. ERR: [wasm] RangeError: Out of memory' }); }
+      else if (data.type === 'synth') self.postMessage({ type: 'error', id: data.id, msg: 'no available backend found. ERR: [wasm] RangeError: Out of memory' });
+    };` }));
+  await page.addInitScript(() => {
+    window.__vnLoads = [];
+    new BroadcastChannel('vn-probe').onmessage = (e) => window.__vnLoads.push(e.data);
+    localStorage.setItem('settings', JSON.stringify({ ttsEngine: 'vieneu', vnAutoLang: false }));
+  });
+  await page.goto('/');
+  await addBook(page, await makeEpub({ chapters: 1, paras: 3 }));
+  await openFirstBook(page);
+  await page.click('#btnSettings');
+  await page.click('.set-tabs [data-tab="voice"]');
+  await page.click('#vnPreview');
+  await expect.poll(() => page.evaluate(() => window.__vnLoads)).toEqual([1024, 640]);
+  await expect(page.locator('#toastMsg')).toContainText('đã chuyển sang giọng đọc của máy');
+  await expect(page.locator('#vnState')).toContainText('không đủ bộ nhớ');
+  expect(await page.evaluate(() => localStorage.getItem('vnBroken'))).toMatch(/^\d+$/);
+  // Bấm đọc: dùng giọng của máy, không thử VieNeu nữa (trong bản app này)
+  await page.click('#btnSettings');
+  await page.click('#btnTts');
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__cur() === window.__dev)).toBe(true);
+  expect(await page.evaluate(() => window.__vnLoads.length)).toBe(2);
+  // (đọc bằng giọng của máy tô sáng câu trong khung sách — Chromium ghi cảnh báo về khung sandbox, không phải lỗi)
+  expect(realErrors(errors).filter((e) => !/VieNeu|Out of memory|about:srcdoc/.test(e))).toEqual([]);
+});
+
 test.describe('với model thật', () => {
   test.skip(!HF_DIR, 'cần VIENEU_HF_DIR (model VieNeu tải về máy)');
   test.setTimeout(240_000);

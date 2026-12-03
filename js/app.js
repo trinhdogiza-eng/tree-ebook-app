@@ -13,12 +13,12 @@ import {
 } from './read-aloud.js';
 import { typesetDocument, plainText } from './typeset.js';
 import {
-  VieNeuSpeaker, vieneuLoad, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
+  VieNeuSpeaker, isMemoryError, vieneuLoad, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
 } from './vieneu.js';
 
 /* global ePub */
-const APP_VERSION = '2.34';
-const APP_BUILD = 87; // phải trùng số trong CACHE của sw.js ('epub-reader-v87') — tăng mỗi lần phát hành
+const APP_VERSION = '2.35';
+const APP_BUILD = 88; // phải trùng số trong CACHE của sw.js ('epub-reader-v88') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -253,6 +253,7 @@ async function renderLibrary() {
         <div class="bar"><i style="width:${Math.round((p?.percent || 0) * 100)}%"></i></div>
       </div>`;
     el.onclick = () => openBook(b.id);
+    onLongPress(el, () => openBookMenu(b));
     el.querySelector('.del').onclick = async (e) => {
       e.stopPropagation();
       if (!confirm(`Xoá “${b.title}” khỏi máy này? (Tiến độ đã đồng bộ vẫn được giữ.)`)) return;
@@ -1265,14 +1266,22 @@ async function showFileInfo() {
   $('btnDriveLink').textContent = meta.share?.link ? '🔗 Gửi link chia sẻ' : '🔗 Tạo link chia sẻ (qua Google Drive)';
   $('fileHint').textContent = '';
 }
-async function shareBookFile() {
-  const meta = R.meta;
-  if (!meta || !R.id) return;
-  const rec = await db.get('files', R.id).catch(() => null);
-  if (!rec?.data) { toast('Không tìm thấy tệp sách trên máy này'); return; }
+// Chia sẻ dùng chung cho tab Tệp (sách đang đọc) và menu nhấn giữ ở thư viện.
+// say(msg, actionLabel?, onAction?): hiện thông báo; actionLabel cho 1 nút bấm (cần cú chạm mới để mở bảng chia sẻ iOS).
+const hintSay = (msg, label, fn) => {
+  $('fileHint').textContent = msg;
+  if (label) toast(msg, label, fn, 15000);
+};
+const toastSay = (msg, label, fn) => toast(msg, label, fn, label ? 15000 : 5000);
+const bookFile = async (id) => (await db.get('files', id).catch(() => null))?.data || null;
+
+async function shareBookFile(id, meta, say = hintSay, data = null) {
+  if (!meta || !id) return;
+  data ||= await bookFile(id);
+  if (!data) { say('Không tìm thấy tệp sách trên máy này'); return; }
   const name = bookFileName(meta);
   const type = FILE_MIME[meta.format === 'pdf' ? 'pdf' : 'epub'];
-  const file = new File([rec.data], name, { type });
+  const file = new File([data], name, { type });
   try {
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: meta.title || name });
@@ -1281,6 +1290,7 @@ async function shareBookFile() {
     }
   } catch (e) {
     if (e?.name === 'AbortError') return; // người dùng đóng bảng chia sẻ
+    if (e?.name === 'NotAllowedError') { say('Bấm để chia sẻ tệp sách', 'Chia sẻ', () => shareBookFile(id, meta, say, data)); return; }
     logError(e, 'share-file');
   }
   // Máy không chia sẻ được tệp → tải về
@@ -1288,57 +1298,88 @@ async function shareBookFile() {
   const a = document.createElement('a');
   a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click();
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 30000);
-  $('fileHint').textContent = `Đã tải “${name}” về thư mục Tải về của máy.`;
+  say(`Đã tải “${name}” về thư mục Tải về của máy.`);
   track('tai-tep');
 }
 // Link mở được ở máy khác: tệp phải nằm trên mạng → tải lên Google Drive của người dùng rồi bật "ai có link đều xem được".
 // (Link blob: của trình duyệt chỉ sống trong tab đó, gửi qua Zalo sẽ báo "Website can't be reached".)
-async function sendLink(link, title) {
+async function sendLink(link, title, say) {
   try {
     if (navigator.share && /iPhone|iPad|Android/i.test(navigator.userAgent)) { await navigator.share({ title, text: title, url: link }); return; }
     await navigator.clipboard.writeText(link);
-    $('fileHint').textContent = `Đã sao chép link, dán vào Zalo/Messenger để gửi: ${link}`;
+    say(`Đã sao chép link, dán vào Zalo/Messenger để gửi: ${link}`);
   } catch (e) {
-    if (e?.name !== 'AbortError') $('fileHint').textContent = `Link chia sẻ: ${link}`;
+    if (e?.name === 'AbortError') return;
+    // iOS chỉ mở bảng chia sẻ ngay sau cú chạm — tải lên Drive xong thì đã quá lâu → cho 1 nút bấm
+    say(`Link chia sẻ: ${link}`, 'Gửi link', () => sendLink(link, title, say));
   }
 }
-async function makeShareLink() {
-  const meta = R.meta;
-  if (!meta || !R.id) return;
+async function makeShareLink(id, meta, say = hintSay) {
+  if (!meta || !id) return;
   const title = meta.title || bookFileName(meta);
-  if (meta.share?.link) { await sendLink(meta.share.link, title); return; }
+  if (meta.share?.link) { await sendLink(meta.share.link, title, say); return; }
   const u = sync.currentUser();
   if (!u || u.provider !== 'gdrive') {
-    if (u) { $('fileHint').textContent = 'Tạo link cần tài khoản Google Drive — hãy đăng xuất OneDrive rồi đăng nhập Google Drive.'; return; }
-    $('fileHint').textContent = 'Đang chuyển sang trang đăng nhập Google… Đăng nhập xong mở lại sách và bấm "Tạo link chia sẻ".';
+    if (u) { say('Tạo link cần tài khoản Google Drive — hãy đăng xuất OneDrive rồi đăng nhập Google Drive.'); return; }
+    say('Đang chuyển sang trang đăng nhập Google… Đăng nhập xong nhấn giữ cuốn sách và chọn "Tạo link chia sẻ".');
     sync.signIn('gdrive');
     return;
   }
   if (u.needsReconnect) { sync.reconnect(); return; }
-  const rec = await db.get('files', R.id).catch(() => null);
-  if (!rec?.data) { $('fileHint').textContent = 'Không tìm thấy tệp sách trên máy này'; return; }
+  const data = await bookFile(id);
+  if (!data) { say('Không tìm thấy tệp sách trên máy này'); return; }
   const btn = $('btnDriveLink');
   btn.disabled = true;
-  $('fileHint').textContent = 'Đang tải sách lên Google Drive để tạo link…';
+  say('Đang tải sách lên Google Drive để tạo link…');
   try {
     const type = FILE_MIME[meta.format === 'pdf' ? 'pdf' : 'epub'];
     const fromDrive = meta.source?.provider === 'gdrive' ? meta.source.id : '';
-    const share = await sync.shareBookLink(new Blob([rec.data], { type }), bookFileName(meta), type, fromDrive);
-    const cur = await db.get('books', R.id);
+    const share = await sync.shareBookLink(new Blob([data], { type }), bookFileName(meta), type, fromDrive);
+    const cur = await db.get('books', id);
     if (cur) await db.put('books', { ...cur, share });
-    R.meta = { ...R.meta, share };
-    btn.textContent = '🔗 Gửi link chia sẻ';
-    $('fileHint').textContent = 'Đã tạo link: ai có link đều mở/tải được sách (không cần cài app).';
+    if (R.id === id && R.meta) R.meta = { ...R.meta, share };
+    if (R.id === id) btn.textContent = '🔗 Gửi link chia sẻ';
+    say('Đã tạo link: ai có link đều mở/tải được sách (không cần cài app).');
     track('tao-link');
-    await sendLink(share.link, title);
+    await sendLink(share.link, title, say);
   } catch (e) {
     if (e?.code === 'need-auth') { sync.reconnect(); return; }
     logError(e, 'share-link');
-    $('fileHint').textContent = `Không tạo được link: ${e?.message || e}`;
+    say(`Không tạo được link: ${e?.message || e}`);
   } finally { btn.disabled = false; }
 }
-$('btnShareFile').onclick = () => shareBookFile();
-$('btnDriveLink').onclick = () => makeShareLink();
+$('btnShareFile').onclick = () => shareBookFile(R.id, R.meta);
+$('btnDriveLink').onclick = () => makeShareLink(R.id, R.meta);
+
+// Nhấn giữ 1 cuốn ở thư viện → menu riêng của app (thay menu ảnh của iOS: "Chia sẻ" ở đó chỉ gửi link blob: của ảnh bìa)
+let bookMenuFor = null;
+function openBookMenu(b) {
+  bookMenuFor = { id: b.id, meta: b, data: null };
+  bookFile(b.id).then((d) => { if (bookMenuFor?.id === b.id) bookMenuFor.data = d; }); // đọc sẵn để bảng chia sẻ mở ngay khi chạm
+  $('bookMenuTitle').textContent = b.title || bookFileName(b);
+  $('bmLink').textContent = b.share?.link ? '🔗 Gửi link chia sẻ' : '🔗 Tạo link chia sẻ (qua Google Drive)';
+  $('bookMenu').showModal();
+}
+const bookMenuDo = (fn) => () => { const m = bookMenuFor; $('bookMenu').close(); if (m) fn(m); };
+$('bmOpen').onclick = bookMenuDo((m) => openBook(m.id));
+$('bmShare').onclick = bookMenuDo((m) => shareBookFile(m.id, m.meta, toastSay, m.data));
+$('bmLink').onclick = bookMenuDo((m) => makeShareLink(m.id, m.meta, toastSay));
+$('bmCancel').onclick = () => $('bookMenu').close();
+$('bookMenu').addEventListener('click', (e) => { if (e.target === $('bookMenu')) $('bookMenu').close(); });
+function onLongPress(el, fn) {
+  let t = 0, x = 0, y = 0, fired = false;
+  const clear = () => { clearTimeout(t); t = 0; };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    fired = false; x = e.clientX; y = e.clientY; clear();
+    t = setTimeout(() => { fired = true; t = 0; navigator.vibrate?.(10); fn(); }, 500);
+  });
+  el.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x, e.clientY - y) > 10) clear(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => el.addEventListener(ev, clear));
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!fired) { clear(); fired = true; fn(); } });
+  // chạm giữ xong nhấc tay ra thì đừng mở sách
+  el.addEventListener('click', (e) => { if (fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = false; } }, true);
+}
 
 /* ----- PDF ----- */
 // Vị trí trong PDF được lưu/đồng bộ dạng "page:<số trang>" (cùng trường với CFI của EPUB)
@@ -2675,8 +2716,23 @@ const aiSpeaker = new AiSpeaker({ ...speakerOpts, getAiVoice: () => settings.bgV
 const vnSpeaker = new VieNeuSpeaker({
   ...speakerOpts,
   getVieNeuVoice: () => settings.vnVoice || VIENEU_DEFAULT_VOICE,
-  onError: (msg) => toast(`Giọng VieNeu: ${msg}`, null, null, 6000),
+  onError: (msg) => { if (isMemoryError(msg)) vieneuFallback(); else toast(`Giọng VieNeu: ${msg}`, null, null, 6000); },
 });
+// Máy không đủ bộ nhớ chạy VieNeu (iPhone: "RangeError: Out of memory") → tự đọc bằng giọng của máy thay vì báo lỗi.
+// Nhớ theo bản app: bản sau (có thể đã sửa) sẽ thử lại; bấm "Nghe thử" cũng thử lại.
+const K_VN_BROKEN = 'vnBroken';
+let vnBroken = (() => { try { return localStorage.getItem(K_VN_BROKEN) === String(APP_BUILD); } catch { return false; } })();
+function vieneuFallback() {
+  const first = !vnBroken;
+  vnBroken = true;
+  try { localStorage.setItem(K_VN_BROKEN, String(APP_BUILD)); } catch { /* bỏ qua */ }
+  showVnState('Máy này không đủ bộ nhớ — dùng giọng của máy');
+  if (speaker === vnSpeaker && deviceSpeaker) {
+    if (vnSpeaker.state !== 'idle') handoff(vnSpeaker, deviceSpeaker); // đọc tiếp đúng câu đang dở
+    else speaker = deviceSpeaker;
+  }
+  if (first) toast('Máy này không đủ bộ nhớ để chạy giọng VieNeu — đã chuyển sang giọng đọc của máy.', null, null, 7000);
+}
 let speaker = useGoogle() ? googleSpeaker : deviceSpeaker;
 
 // Tải (lần đầu) & khởi động giọng VieNeu. Trong lúc tải, sách được đọc bằng giọng của máy rồi tự chuyển sang VieNeu.
@@ -2694,11 +2750,13 @@ function prepareVieNeu() {
     });
   }).then(() => {
     showVnState('Đã tải ✓');
+    if (vnBroken) { vnBroken = false; try { localStorage.removeItem(K_VN_BROKEN); } catch { /* bỏ qua */ } }
     if (Date.now() - t0 > 8000) toast('Giọng VieNeu đã sẵn sàng', null, null, 3000);
     // Đang đọc tạm bằng giọng khác → chuyển sang VieNeu, đọc tiếp đúng câu đang đọc
     if (useVieNeu() && speaker !== vnSpeaker && speaker?.state !== 'idle' && speaker !== googleSpeaker) handoff(speaker, vnSpeaker);
   }).catch((e) => {
     vnLoading = null;
+    if (isMemoryError(e?.message)) { vieneuFallback(); throw e; }
     showVnState('Chưa tải');
     toast(`Không tải được giọng VieNeu: ${e.message || e}`, null, null, 7000);
     throw e;
@@ -3004,7 +3062,7 @@ function ttsStart() {
   stream.ensure(); // mở luồng âm thanh ngay trong lúc bấm nút (trình duyệt chỉ cho phép khi có thao tác chạm)
   let next = useGoogle() ? googleSpeaker : deviceSpeaker;
   if (!useGoogle() && aiAlways() && aiStored[settings.bgVoice]) next = aiSpeaker; // giọng AI suốt
-  if (useVieNeu()) {
+  if (useVieNeu() && !vnBroken) {
     // Đã có model trong máy → đọc ngay bằng VieNeu; chưa có → đọc tạm bằng giọng khác trong lúc tải
     if (vieneuReady() || vnStoredFlag) next = vnSpeaker;
     prepareVieNeu().catch(() => {});
@@ -3114,7 +3172,7 @@ $('bgVoiceSel').onchange = (e) => {
 $('ttsEngineSel').onchange = (e) => {
   settings.ttsEngine = e.target.value;
   saveSettings();
-  if (settings.ttsEngine === 'vieneu') prepareVieNeu().catch(() => {});
+  if (settings.ttsEngine === 'vieneu' && !vnBroken) prepareVieNeu().catch(() => {});
   const wasPlaying = speaker && speaker.state !== 'idle';
   if (wasPlaying) { speaker.stop(true); ttsStart(); }
   fillVoices();
@@ -3145,7 +3203,7 @@ async function fillVieNeu() {
     sel.innerHTML = list.map((v) => `<option value="${esc(v.id)}">${v.featured ? '★ ' : ''}${esc(v.id)} · ${esc(v.description.replace(/^(Nam|Nữ) · (\S+) · .*$/, '$1 · $2'))} · ${esc(VN_STYLE[v.style] || '')}</option>`).join('');
   }
   sel.value = settings.vnVoice || VIENEU_DEFAULT_VOICE;
-  if (vnLoading == null) showVnState(vieneuReady() ? 'Đã tải ✓' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
+  if (vnLoading == null) showVnState(vieneuReady() ? 'Đã tải ✓' : vnBroken ? 'Máy này không đủ bộ nhớ — dùng giọng của máy' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
 }
 $('vnVoiceSel').onchange = (e) => {
   settings.vnVoice = e.target.value;
@@ -3165,7 +3223,7 @@ $('vnPreview').onclick = async () => {
   try {
     await prepareVieNeu();
     await vieneuPreview($('vnVoiceSel').value || VIENEU_DEFAULT_VOICE);
-  } catch (e) { if (e?.message !== 'cancelled') toast(`Không nghe thử được: ${e.message || e}`, null, null, 5000); }
+  } catch (e) { if (e?.message !== 'cancelled' && !isMemoryError(e?.message)) toast(`Không nghe thử được: ${e.message || e}`, null, null, 5000); }
   finally { btn.disabled = false; btn.textContent = '▶'; }
 };
 $('ttsRateSel').onchange = (e) => {

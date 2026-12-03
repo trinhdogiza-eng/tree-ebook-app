@@ -486,3 +486,8 @@ body[data-theme="dark"] .cp-bend { background: linear-gradient(to right, transpa
 .file-info b { font-weight: 600; }
 .file-actions { padding: 6px 16px; }
 .file-actions .btn { width: 100%; }
+/* Nhấn giữ 1 cuốn: tắt menu ảnh của iOS (Chia sẻ ở đó chỉ gửi link blob: của ảnh bìa) → menu riêng của app */
+.book { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.book img { -webkit-touch-callout: none; -webkit-user-drag: none; pointer-events: none; }
+.book-menu h3 { margin: 0 0 4px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-menu .dialog-body { display: flex; flex-direction: column; gap: 8px; }
