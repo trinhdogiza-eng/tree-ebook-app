@@ -60,9 +60,48 @@ export async function findAudiobook(bookId, { rootId, apiKey, fresh = false } = 
     const f = await cacheGet(bookId, 'files.json');
     if (m) entry = { folderId: null, files: new Map(f ? await f.json() : []), manifest: await m.json() };
   }
+  // Các chương app tự tạo trong máy (chế độ "Tạo sách nói") — gộp vào, chương có trên Drive được ưu tiên
+  const local = await localManifest(bookId);
+  if (local?.chapters?.length) {
+    if (!entry) entry = { folderId: null, files: new Map(), manifest: { ...local, chapters: [] } };
+    const have = new Set(entry.manifest.chapters.map((c) => c.index));
+    entry.manifest.chapters = [...entry.manifest.chapters, ...local.chapters.filter((c) => !have.has(c.index))]
+      .sort((a, b) => a.index - b.index);
+  }
   if (entry?.manifest && !entry.manifest.chapters?.length) entry = null;
   books.set(bookId, entry);
   return entry?.manifest || null;
+}
+
+/* ---------- Chương do app tự tạo trong máy (lưu trong bộ nhớ đệm, không bị xoá khi nghe) ---------- */
+export async function localManifest(bookId) {
+  const r = await cacheGet(bookId, 'local/sach-noi.json');
+  try { return r ? await r.json() : null; } catch { return null; }
+}
+export async function saveLocalChapter(bookId, meta, ch, blob) {
+  const m = (await localManifest(bookId)) || { version: 1, bookId, title: meta.title || '', voice: meta.voice, format: 'mp3', chapters: [] };
+  m.voice = meta.voice;
+  m.chapters = [...m.chapters.filter((c) => c.index !== ch.index), { ...ch, local: true }].sort((a, b) => a.index - b.index);
+  m.updatedAt = Date.now();
+  await cachePut(bookId, `local/${ch.file}`, new Response(blob, { headers: { 'Content-Type': 'audio/mpeg' } }));
+  await cachePut(bookId, 'local/sach-noi.json', new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/json' } }));
+  // Cập nhật bản đang dùng
+  const e = books.get(bookId);
+  if (e) {
+    if (!e.manifest.chapters.some((c) => c.index === ch.index)) e.manifest.chapters = [...e.manifest.chapters, { ...ch, local: true }].sort((a, b) => a.index - b.index);
+  } else books.set(bookId, { folderId: null, files: new Map(), manifest: { ...m } });
+  return books.get(bookId).manifest;
+}
+export async function localChapterBlob(bookId, file) {
+  const r = await cacheGet(bookId, `local/${file}`);
+  return r ? r.blob() : null;
+}
+export async function deleteLocal(bookId) {
+  try {
+    const c = await caches.open(CACHE);
+    for (const req of await c.keys()) if (new URL(req.url).pathname.startsWith(`/${bookId}/local/`)) await c.delete(req);
+  } catch { /* bỏ qua */ }
+  books.delete(bookId);
 }
 
 export function chapterOf(bookId, sectionIndex) {
@@ -78,8 +117,9 @@ export function chapterBlob(bookId, ch, apiKey) {
   const k = `${bookId}/${ch.file}`;
   if (inflight.has(k)) return inflight.get(k);
   const p = (async () => {
-    let r = await cacheGet(bookId, ch.file);
+    let r = await cacheGet(bookId, ch.local ? `local/${ch.file}` : ch.file);
     if (!r) {
+      if (ch.local) throw new Error('Không thấy tệp âm thanh đã tạo trong máy');
       const id = books.get(bookId)?.files.get(ch.file);
       if (!id || !apiKey) throw new Error('Chưa tải chương này về máy và đang không có mạng');
       const buf = await sync.downloadPublic(id, apiKey);
@@ -99,7 +139,7 @@ export async function prefetchAround(bookId, sectionIndex, apiKey) {
   const list = m.chapters;
   const i = list.findIndex((c) => c.index >= sectionIndex);
   if (i < 0) return;
-  const keep = new Set(list.slice(Math.max(0, i - 1), i + 1 + KEEP_AHEAD).map((c) => c.file));
+  const keep = new Set(list.slice(Math.max(0, i - 1), i + 1 + KEEP_AHEAD).filter((c) => !c.local).map((c) => c.file));
   try {
     const c = await caches.open(CACHE);
     for (const req of await c.keys()) {
@@ -108,6 +148,7 @@ export async function prefetchAround(bookId, sectionIndex, apiKey) {
     }
   } catch { /* bỏ qua */ }
   for (const ch of list.slice(i + 1, i + 1 + KEEP_AHEAD)) {
+    if (ch.local) continue;
     try { await chapterBlob(bookId, ch, apiKey); } catch { break; }
   }
 }

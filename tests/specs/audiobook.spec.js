@@ -96,3 +96,37 @@ test('sách nói: tìm theo mã sách trên Drive, phát từng chương, tô c�
   expect(await page.evaluate(() => window.__ab.state)).toBe('idle');
   expect(calls.filter((c) => c.endsWith('/a0')).length).toBe(1); // tải 1 lần, sau đó dùng bản trong máy
 });
+
+test('tạo sách nói trong máy: tạo MP3 từng chương, lưu trong máy, phát được bằng bộ phát sách nói', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'chỉ cần chạy 1 lần');
+  await page.goto('/');
+  await addBook(page, await makeEpub({ title: 'Tự tạo sách nói', chapters: 2, paras: 3 }));
+  await openFirstBook(page);
+  // Thay VieNeu bằng giọng giả (tiếng "bíp" 48 kHz, dài theo số chữ) để chạy nhanh, không cần model
+  await page.evaluate(() => {
+    window.__maker.synth = async (text) => {
+      const n = Math.round(48000 * Math.min(1.5, 0.2 + text.length / 120));
+      const wav = new Float32Array(n);
+      for (let i = 0; i < n; i++) wav[i] = 0.3 * Math.sin(i / 10);
+      return { wav, sampleRate: 48000 };
+    };
+  });
+  await page.click('#btnSettings');
+  await page.click('.set-tabs [data-tab="voice"]');
+  await expect(page.locator('#abMakeBtn')).toHaveText(/Tạo cả cuốn/);
+  await page.click('#abMakeBtn');
+  await expect(page.locator('#abMakeState')).toHaveText(/Đã tạo xong 2 chương/, { timeout: 30_000 });
+  await expect(page.locator('#abState')).toHaveText(/có sách nói ✓ · giọng Hải Đăng · 2 chương/);
+  const ch = await page.evaluate(() => window.__R.ab.chapters.map((c) => ({ i: c.index, local: c.local, n: c.sents.length, dur: c.dur })));
+  expect(ch.map((c) => c.i)).toEqual([0, 1]);
+  expect(ch.every((c) => c.local && c.n > 3 && c.dur > 3)).toBe(true);
+  // Mở lại sách: vẫn nhận ra phần đã tạo (lưu trong máy)
+  await page.reload();
+  await page.waitForFunction(() => window.__R?.rendition && window.__R.cfi, null, { timeout: 20_000 }); // tự mở lại sách đang đọc
+  await expect.poll(() => page.evaluate(() => window.__R.ab?.chapters.length)).toBe(2);
+  await page.evaluate(() => document.getElementById('btnTts').click());
+  await expect.poll(() => page.evaluate(() => window.__ab.state)).toBe('playing');
+  await expect.poll(() => page.evaluate(() => window.__ab.audio.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.5);
+  expect(await page.evaluate(() => window.__ab.ch.local)).toBe(true);
+  await page.evaluate(() => window.__ab.stop());
+});
