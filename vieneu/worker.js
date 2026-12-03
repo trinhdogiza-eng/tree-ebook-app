@@ -4,9 +4,19 @@ import { Tokenizer } from 'https://cdn.jsdelivr.net/npm/@huggingface/tokenizers@
 import initG2p, { SeaG2p, Mat } from './g2p/sea_g2p_wasm.js';
 import { VieNeuEngine, parseNpz, modelFiles, SAMPLE_RATE } from './engine.js';
 
-ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/';
-// Nhiều luồng khi trang được "cô lập" (sw.js thêm COOP/COEP) — tạo giọng nhanh gấp ~1.5–2 lần
-ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+// Bản "glue" của onnxruntime được sửa 1 chỗ (vieneu/ort/, tạo bằng tools/patch-ort.sh): bộ nhớ WebAssembly của nó luôn là
+// bộ nhớ dùng chung, phải giữ chỗ đủ mức tối đa ngay từ đầu — mặc định 4 GB, Safari trên iPhone không cấp nổi
+// ("no available backend found. ERR: [wasm] RangeError: Out of memory"). Model chạy thực tế chỉ cần ~MAX_MB.
+ort.env.wasm.wasmPaths = {
+  mjs: new URL('./ort/ort-wasm-simd-threaded.mjs', import.meta.url).href,
+  wasm: 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.27.0/dist/ort-wasm-simd-threaded.wasm',
+};
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// Nhiều luồng khi trang được "cô lập" (sw.js thêm COOP/COEP) — tạo giọng nhanh gấp ~1.5–2 lần.
+// iPhone: mỗi luồng là 1 worker tải lại cả module → tốn bộ nhớ; dùng tối đa 2 luồng.
+const maxThreads = IOS ? 2 : 4;
+ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(maxThreads, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+const setMaxMemory = (mb) => { globalThis.__ortMaxPages = Math.round(mb * 16); }; // 1 trang = 64 KB
 
 export const CACHE = 'vieneu-model-v1'; // sw.js giữ lại mọi bộ nhớ đệm tên 'vieneu-…' khi cập nhật app
 const post = (type, data = {}) => self.postMessage({ type, ...data });
@@ -46,15 +56,17 @@ async function gunzip(bytes) {
 }
 
 let loading = null;
-const load = (variant = 'onnx_int8', hf) => (loading ||= doLoad(variant, hf).catch((e) => { loading = null; throw e; }));
-async function doLoad(variant, hf) {
+const load = (variant = 'onnx_int8', hf, maxMB) => (loading ||= doLoad(variant, hf, maxMB).catch((e) => { loading = null; throw e; }));
+async function doLoad(variant, hf, maxMB = 1024) {
+  setMaxMemory(maxMB);
   const t0 = performance.now();
   const F = modelFiles(variant, hf || undefined);
   const list = [
     ['dict', new URL('./sea_g2p.bin.gz', import.meta.url).href, 'từ điển phát âm'],
     ['config', F.config, 'config'], ['tokenizer', F.tokenizer, 'tokenizer'],
+    ['acoustic', F.acoustic, 'acoustic'],
     ['heads', F.heads, 'bảng nhúng (heads)'],
-    ['prefill', F.prefill, 'prefill'], ['decode', F.decode, 'decode'], ['acoustic', F.acoustic, 'acoustic'],
+    ['prefill', F.prefill, 'prefill'], ['decode', F.decode, 'decode'],
     ['backboneData', F.backboneData, 'backbone'],
     ['codec', F.codec, 'codec'], ['codecData', F.codecData, 'codec data'],
   ];
@@ -65,10 +77,20 @@ async function doLoad(variant, hf) {
     post('progress', { loaded: a, total: b });
   };
   const files = {};
+  const opts = (dataName, data) => ({
+    executionProviders: ['wasm'], graphOptimizationLevel: 'all',
+    ...(data ? { externalData: [{ path: dataName, data }] } : {}),
+  });
+  const sessions = {};
   // tải tuần tự từng file lớn để không vượt bộ nhớ khi mạng chậm
   for (const [k, url, label] of list) {
     post('status', { msg: `Đang tải ${label}…`, key: k });
     files[k] = await fetchBytes(url, label, (g, t) => { got[k] = g; totals[k] = Math.max(t, g); report(); });
+    if (k === 'acoustic') {
+      // Khởi động onnxruntime (cấp bộ nhớ WebAssembly) khi chưa giữ ~230 MB model trong bộ nhớ JS → dễ thành công hơn trên iPhone
+      sessions.acoustic = await ort.InferenceSession.create(files.acoustic, opts());
+      files.acoustic = null;
+    }
   }
   const tDl = performance.now();
 
@@ -82,22 +104,16 @@ async function doLoad(variant, hf) {
   const config = JSON.parse(dec.decode(files.config));
   const tokenizer = new Tokenizer(JSON.parse(dec.decode(files.tokenizer)), {});
   const heads = await parseNpz(files.heads); files.heads = null;
-  const opts = (dataName, data) => ({
-    executionProviders: ['wasm'], graphOptimizationLevel: 'all',
-    ...(data ? { externalData: [{ path: dataName, data }] } : {}),
-  });
-  const sessions = {
-    prefill: await ort.InferenceSession.create(files.prefill, opts('vieneu_backbone_shared.data', files.backboneData)),
-    decode: await ort.InferenceSession.create(files.decode, opts('vieneu_backbone_shared.data', files.backboneData)),
-    acoustic: await ort.InferenceSession.create(files.acoustic, opts()),
-    codec: await ort.InferenceSession.create(files.codec, opts('moss_audio_tokenizer_decode_shared.data', files.codecData)),
-  };
+  sessions.prefill = await ort.InferenceSession.create(files.prefill, opts('vieneu_backbone_shared.data', files.backboneData));
+  sessions.decode = await ort.InferenceSession.create(files.decode, opts('vieneu_backbone_shared.data', files.backboneData));
+  files.prefill = files.decode = files.backboneData = null;
+  sessions.codec = await ort.InferenceSession.create(files.codec, opts('moss_audio_tokenizer_decode_shared.data', files.codecData));
   for (const k in files) files[k] = null;
   engine = new VieNeuEngine({ ort, config, tokenizer, heads, sessions, Mat });
   voices = await (await fetch(new URL('./voices.json', import.meta.url))).json();
   return ({
     downloadSec: (tDl - t0) / 1000, initSec: (performance.now() - tDl) / 1000,
-    threads: ort.env.wasm.numThreads, isolated: self.crossOriginIsolated,
+    threads: ort.env.wasm.numThreads, isolated: self.crossOriginIsolated, maxMB,
   });
 }
 
@@ -171,7 +187,7 @@ async function speak(text, voiceName, opt) {
 
 self.onmessage = async ({ data }) => {
   try {
-    if (data.type === 'load') post('ready', await load(data.variant || 'onnx_int8', data.hf));
+    if (data.type === 'load') post('ready', await load(data.variant || 'onnx_int8', data.hf, data.maxMB));
     else if (data.type === 'synth') {
       await load();
       const t0 = performance.now();

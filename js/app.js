@@ -13,7 +13,7 @@ import {
 } from './read-aloud.js';
 import { typesetDocument, plainText } from './typeset.js';
 import {
-  VieNeuSpeaker, vieneuLoad, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
+  VieNeuSpeaker, isMemoryError, vieneuLoad, vieneuReady, vieneuStats, vieneuStored, vieneuVoices, vieneuPreview, VIENEU_DEFAULT_VOICE, VIENEU_SIZE,
 } from './vieneu.js';
 
 /* global ePub */
@@ -2716,8 +2716,23 @@ const aiSpeaker = new AiSpeaker({ ...speakerOpts, getAiVoice: () => settings.bgV
 const vnSpeaker = new VieNeuSpeaker({
   ...speakerOpts,
   getVieNeuVoice: () => settings.vnVoice || VIENEU_DEFAULT_VOICE,
-  onError: (msg) => toast(`Giọng VieNeu: ${msg}`, null, null, 6000),
+  onError: (msg) => { if (isMemoryError(msg)) vieneuFallback(); else toast(`Giọng VieNeu: ${msg}`, null, null, 6000); },
 });
+// Máy không đủ bộ nhớ chạy VieNeu (iPhone: "RangeError: Out of memory") → tự đọc bằng giọng của máy thay vì báo lỗi.
+// Nhớ theo bản app: bản sau (có thể đã sửa) sẽ thử lại; bấm "Nghe thử" cũng thử lại.
+const K_VN_BROKEN = 'vnBroken';
+let vnBroken = (() => { try { return localStorage.getItem(K_VN_BROKEN) === String(APP_BUILD); } catch { return false; } })();
+function vieneuFallback() {
+  const first = !vnBroken;
+  vnBroken = true;
+  try { localStorage.setItem(K_VN_BROKEN, String(APP_BUILD)); } catch { /* bỏ qua */ }
+  showVnState('Máy này không đủ bộ nhớ — dùng giọng của máy');
+  if (speaker === vnSpeaker && deviceSpeaker) {
+    if (vnSpeaker.state !== 'idle') handoff(vnSpeaker, deviceSpeaker); // đọc tiếp đúng câu đang dở
+    else speaker = deviceSpeaker;
+  }
+  if (first) toast('Máy này không đủ bộ nhớ để chạy giọng VieNeu — đã chuyển sang giọng đọc của máy.', null, null, 7000);
+}
 let speaker = useGoogle() ? googleSpeaker : deviceSpeaker;
 
 // Tải (lần đầu) & khởi động giọng VieNeu. Trong lúc tải, sách được đọc bằng giọng của máy rồi tự chuyển sang VieNeu.
@@ -2735,11 +2750,13 @@ function prepareVieNeu() {
     });
   }).then(() => {
     showVnState('Đã tải ✓');
+    if (vnBroken) { vnBroken = false; try { localStorage.removeItem(K_VN_BROKEN); } catch { /* bỏ qua */ } }
     if (Date.now() - t0 > 8000) toast('Giọng VieNeu đã sẵn sàng', null, null, 3000);
     // Đang đọc tạm bằng giọng khác → chuyển sang VieNeu, đọc tiếp đúng câu đang đọc
     if (useVieNeu() && speaker !== vnSpeaker && speaker?.state !== 'idle' && speaker !== googleSpeaker) handoff(speaker, vnSpeaker);
   }).catch((e) => {
     vnLoading = null;
+    if (isMemoryError(e?.message)) { vieneuFallback(); throw e; }
     showVnState('Chưa tải');
     toast(`Không tải được giọng VieNeu: ${e.message || e}`, null, null, 7000);
     throw e;
@@ -3045,7 +3062,7 @@ function ttsStart() {
   stream.ensure(); // mở luồng âm thanh ngay trong lúc bấm nút (trình duyệt chỉ cho phép khi có thao tác chạm)
   let next = useGoogle() ? googleSpeaker : deviceSpeaker;
   if (!useGoogle() && aiAlways() && aiStored[settings.bgVoice]) next = aiSpeaker; // giọng AI suốt
-  if (useVieNeu()) {
+  if (useVieNeu() && !vnBroken) {
     // Đã có model trong máy → đọc ngay bằng VieNeu; chưa có → đọc tạm bằng giọng khác trong lúc tải
     if (vieneuReady() || vnStoredFlag) next = vnSpeaker;
     prepareVieNeu().catch(() => {});
@@ -3155,7 +3172,7 @@ $('bgVoiceSel').onchange = (e) => {
 $('ttsEngineSel').onchange = (e) => {
   settings.ttsEngine = e.target.value;
   saveSettings();
-  if (settings.ttsEngine === 'vieneu') prepareVieNeu().catch(() => {});
+  if (settings.ttsEngine === 'vieneu' && !vnBroken) prepareVieNeu().catch(() => {});
   const wasPlaying = speaker && speaker.state !== 'idle';
   if (wasPlaying) { speaker.stop(true); ttsStart(); }
   fillVoices();
@@ -3186,7 +3203,7 @@ async function fillVieNeu() {
     sel.innerHTML = list.map((v) => `<option value="${esc(v.id)}">${v.featured ? '★ ' : ''}${esc(v.id)} · ${esc(v.description.replace(/^(Nam|Nữ) · (\S+) · .*$/, '$1 · $2'))} · ${esc(VN_STYLE[v.style] || '')}</option>`).join('');
   }
   sel.value = settings.vnVoice || VIENEU_DEFAULT_VOICE;
-  if (vnLoading == null) showVnState(vieneuReady() ? 'Đã tải ✓' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
+  if (vnLoading == null) showVnState(vieneuReady() ? 'Đã tải ✓' : vnBroken ? 'Máy này không đủ bộ nhớ — dùng giọng của máy' : (await vieneuStored()) ? 'Đã tải ✓' : `Chưa tải (${VIENEU_SIZE})`);
 }
 $('vnVoiceSel').onchange = (e) => {
   settings.vnVoice = e.target.value;
@@ -3206,7 +3223,7 @@ $('vnPreview').onclick = async () => {
   try {
     await prepareVieNeu();
     await vieneuPreview($('vnVoiceSel').value || VIENEU_DEFAULT_VOICE);
-  } catch (e) { if (e?.message !== 'cancelled') toast(`Không nghe thử được: ${e.message || e}`, null, null, 5000); }
+  } catch (e) { if (e?.message !== 'cancelled' && !isMemoryError(e?.message)) toast(`Không nghe thử được: ${e.message || e}`, null, null, 5000); }
   finally { btn.disabled = false; btn.textContent = '▶'; }
 };
 $('ttsRateSel').onchange = (e) => {

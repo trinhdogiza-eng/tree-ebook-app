@@ -68,13 +68,29 @@ let readyResolve = null;
 let readyReject = null;
 
 // Tải (lần đầu) và khởi động model. onProgress(loaded, total) theo byte.
+// Bộ nhớ WebAssembly tối đa (MB) cho onnxruntime: model cần thực tế ~450 MB. Máy không cấp nổi mức đầu
+// (iPhone: "RangeError: Out of memory") → bỏ worker, thử lại với mức nhỏ hơn.
+const MEM_STEPS = [1024, 640];
+export const isMemoryError = (msg) => /out of memory|no available backend|bad_alloc|RangeError|Aborted\(/i.test(String(msg || ''));
+function loadOnce(maxMB) {
+  ensureWorker();
+  const p = new Promise((res, rej) => { readyResolve = res; readyReject = rej; });
+  worker.postMessage({ type: 'load', maxMB });
+  return p;
+}
+async function loadWithRetry() {
+  for (let i = 0; ; i++) {
+    try { return await loadOnce(MEM_STEPS[i]); } catch (e) {
+      if (i + 1 >= MEM_STEPS.length || !isMemoryError(e?.message)) throw e;
+      worker?.terminate(); worker = null; // bộ nhớ của lần thử trước được trả lại cùng worker
+    }
+  }
+}
 export function vieneuLoad(onProgress) {
   if (onProgress) progressCb = onProgress;
   if (!ready) {
-    ensureWorker();
-    ready = new Promise((res, rej) => { readyResolve = res; readyReject = rej; });
-    ready.catch(() => { ready = null; }); // lỗi (mất mạng…) → lần sau thử lại
-    worker.postMessage({ type: 'load' });
+    ready = loadWithRetry();
+    ready.catch(() => { ready = null; worker?.terminate(); worker = null; }); // lỗi (mất mạng, thiếu bộ nhớ…) → lần sau thử lại từ đầu
   }
   return ready;
 }
