@@ -842,3 +842,34 @@ export function errorText(e) {
   if (e instanceof TypeError) return 'Không có kết nối mạng.';
   return e?.message || String(e);
 }
+
+/* ---------- Tạo link chia sẻ sách (Google Drive) ----------
+   Link blob: chỉ sống trong 1 tab trên 1 máy → không gửi cho người khác được. Muốn có link mở được ở máy khác
+   thì tệp phải nằm trên mạng: tải tệp sách lên Drive của người dùng (quyền drive.file cho phép app tạo tệp),
+   rồi bật "Bất kỳ ai có đường liên kết đều xem được". */
+export const canShareLink = () => session?.provider === 'gdrive';
+const driveView = (id) => `https://drive.google.com/file/d/${id}/view?usp=sharing`;
+async function shareAnyone(id) {
+  await apiOk(`${GDRIVE}/files/${id}/permissions?supportsAllDrives=true`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'reader', type: 'anyone' }),
+  });
+  return driveView(id);
+}
+// existingId: tệp Drive đã có (sách mở từ Drive, hoặc lần chia sẻ trước) — thử bật chia sẻ trên đó trước
+export async function shareBookLink(blob, name, mime, existingId) {
+  if (!canShareLink()) throw new NeedAuth();
+  if (existingId) {
+    try { return { id: existingId, link: await shareAnyone(existingId) }; } catch { /* không phải chủ tệp / tệp đã xoá → tải bản mới lên */ }
+  }
+  const boundary = `b${rand(12)}`;
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, mimeType: mime, description: 'Chia sẻ từ Tree Ebook' })}\r\n`,
+    `--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`, blob, `\r\n--${boundary}--`,
+  ]);
+  const r = await apiOk(`${GUPLOAD}/files?uploadType=multipart&fields=id`, {
+    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body,
+  });
+  const { id } = await r.json();
+  return { id, link: await shareAnyone(id) };
+}
