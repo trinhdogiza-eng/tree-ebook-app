@@ -196,3 +196,25 @@ test('tab Tệp: tạo link chia sẻ thật qua Google Drive (không phải lin
   expect(calls).toContain('POST /drive/v3/files/abc123/permissions');
   await expect(page.locator('#btnDriveLink')).toHaveText(/Gửi link/);
 });
+
+test('thư viện: nhấn giữ 1 cuốn mở menu của app (không phải menu ảnh của iOS), chia sẻ được tệp', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub({ title: 'Gốc đa đầu làng' }));
+  const book = page.locator('#bookGrid .book').first();
+  // menu ảnh của iOS bị tắt
+  expect(require('fs').readFileSync(require('path').join(__dirname, '../../css/style.css'), 'utf8')).toMatch(/\.book img \{[^}]*-webkit-touch-callout: none/);
+  // nhấn giữ (giữ chuột 700 ms) → menu riêng, không mở sách
+  const box = await book.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 40);
+  await page.mouse.down(); await page.waitForTimeout(700); await page.mouse.up();
+  await expect(page.locator('#bookMenu')).toBeVisible();
+  await expect(page.locator('#bookMenuTitle')).toHaveText('Gốc đa đầu làng');
+  await expect(page.locator('#reader')).toBeHidden();
+  await page.evaluate(() => { delete navigator.share; delete navigator.canShare; });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#bmShare')]);
+  expect(require('fs').readFileSync(await dl.path()).subarray(0, 2).toString()).toBe('PK');
+  await expect(page.locator('#bookMenu')).toBeHidden();
+  // chạm thường vẫn mở sách
+  await book.click();
+  await expect(page.locator('#reader')).toBeVisible();
+});
