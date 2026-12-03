@@ -65,6 +65,15 @@ public class TreeSpeechPlugin extends Plugin {
         call.resolve();
     }
 
+    // hold({ on, playing, title, artist }): giữ app chạy khi khoá máy trong lúc trang tự đọc (giọng VieNeu)
+    @PluginMethod
+    public void hold(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        SpeechService.hold(on, call.getBoolean("playing", true), call.getString("title", "Tree Ebook"), call.getString("artist", ""));
+        if (on) ensureService(call);
+        call.resolve();
+    }
+
     @PluginMethod
     public void pause(PluginCall call) { SpeechService.control("pause"); call.resolve(); }
 

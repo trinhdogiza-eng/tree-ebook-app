@@ -17,11 +17,11 @@ import {
 } from './vieneu.js';
 import { AudiobookSpeaker, findAudiobook, chapterOf, folderIdFrom, clearAll as abClearAll, saveLocalChapter, pruneLocal } from './audiobook.js';
 import { AudiobookMaker } from './audiobook-maker.js';
-import { NativeSpeaker, nativeTts, nativeVoices } from './native-speech.js';
+import { NativeSpeaker, nativeTts, nativeVoices, nativeHold } from './native-speech.js';
 
 /* global ePub */
-const APP_VERSION = '2.41';
-const APP_BUILD = 94; // phải trùng số trong CACHE của sw.js ('epub-reader-v94') — tăng mỗi lần phát hành
+const APP_VERSION = '2.42';
+const APP_BUILD = 95; // phải trùng số trong CACHE của sw.js ('epub-reader-v95') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -104,10 +104,15 @@ const settings = Object.assign(
 // Các thử nghiệm đọc to trên web (giọng VieNeu trong trình duyệt, sách nói tự tạo/làm sẵn, giọng AI Piper khi khoá màn hình)
 // đã tắt: trên điện thoại trình duyệt bị cắt khi khoá máy nên không ổn định. Đọc nền dùng app Android (thư mục android/).
 const EXPERIMENTS = (() => { try { return localStorage.getItem('treeExperiments') === '1'; } catch { return false; } })(); // bật lại: localStorage treeExperiments = '1'
+// App Android: giọng VieNeu vẫn dùng được (app giữ chạy khi khoá máy, xem nativeHold)
+const VIENEU_ON = EXPERIMENTS || nativeTts();
 if (!EXPERIMENTS) {
-  if (settings.ttsEngine === 'vieneu') settings.ttsEngine = 'auto';
+  if (settings.ttsEngine === 'vieneu' && !VIENEU_ON) settings.ttsEngine = 'auto';
   Object.assign(settings, { abAuto: false, abUse: false, bgVoice: 'off', openVoice: 'device' });
-  document.querySelectorAll('.exp').forEach((el) => { if (el.tagName === 'OPTION') el.remove(); else el.hidden = true; });
+  document.querySelectorAll('.exp').forEach((el) => {
+    if (VIENEU_ON && el.classList.contains('exp-app')) return;
+    if (el.tagName === 'OPTION') el.remove(); else el.hidden = true;
+  });
 }
 // Giọng Piper "vivos-x_low" không chạy được (lỗi trong model) → đổi sang giọng AI rõ
 if (EXPERIMENTS && settings.bgVoice && settings.bgVoice !== 'off' && settings.bgVoice !== 'vi_VN-vais1000-medium') settings.bgVoice = 'vi_VN-vais1000-medium';
@@ -2708,7 +2713,7 @@ const speakerOpts = {
   getKey: gKey,
   getGoogleVoice: () => settings.gVoice || GOOGLE_DEFAULT_VOICE,
   onSegment: (seg) => { ttsFollow(seg); schedulePrefetch(seg); },
-  onState: (state, ev) => ttsUI(state, ev),
+  onState: (state, ev) => { ttsUI(state, ev); holdApp(state); },
   onError: (msg) => toast(`Giọng Google: ${msg}`, null, null, 6000),
   getMeta: () => {
     if (R.meta?.cover && !R.coverUrl) R.coverUrl = URL.createObjectURL(R.meta.cover);
@@ -3372,6 +3377,16 @@ function ttsStart() {
 }
 let vnStoredFlag = false;
 vieneuStored().then((ok) => { vnStoredFlag = ok; }).catch(() => {});
+// App Android + giọng đọc trong trang (VieNeu, Google…): nhờ máy giữ app chạy khi khoá màn hình, nút trên màn hình khoá
+function holdApp(state) {
+  if (!IS_NATIVE || speaker === deviceSpeaker) return;
+  nativeHold(state, speakerOpts.getMeta(), (action) => {
+    if (!speaker || speaker === deviceSpeaker) return;
+    if (action === 'pause' && speaker.state === 'playing') speaker.pause();
+    else if (action === 'play' && speaker.state === 'paused') speaker.resume();
+    else if (action === 'stop') speaker.stop();
+  });
+}
 function ttsUI(state, ev) {
   if (state !== 'playing') aiPrefetchStop();
   $('ttsBar').hidden = state === 'idle';
