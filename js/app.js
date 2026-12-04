@@ -1423,7 +1423,7 @@ async function openPdfReader(data, startCfi) {
     onLocation: onPdfLocation,
     onTap: (x) => tapAt(x),
     onZoom: (z) => {
-      $('fontSizeVal').textContent = `${Math.round(z * 100)}%`;
+      showFontRange();
       toast(`Phóng to ${Math.round(z * 100)}%`, null, null, 1000);
     },
   });
@@ -1956,7 +1956,7 @@ function applyChrome() {
   // Cả khu đọc (thanh trên/dưới, lề, vùng chữ) dùng đúng 1 màu nền → không còn chỗ đậm chỗ nhạt
   $('reader').style.setProperty('--bg', t.bg);
   $('reader').style.background = t.bg;
-  $('fontSizeVal').textContent = R.kind === 'pdf' && R.pdf ? `${Math.round(R.pdf.zoom * 100)}%` : `${settings.fontSize}%`;
+  showFontRange();
   $('lhVal').textContent = settings.lineHeight.toFixed(1);
   $('fontFamily').value = settings.fontFamily;
   $('flowMode').value = settings.flow;
@@ -3828,6 +3828,28 @@ function setSettingsTab(tab) {
 document.querySelectorAll('.set-tabs [data-tab]').forEach((b) => { b.onclick = () => setSettingsTab(b.dataset.tab); });
 setSettingsTab(lsGet('setTab', 'text'));
 document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { $(b.dataset.close).hidden = true; }; });
+// Dải cỡ chữ (sách) / phóng to (PDF): kéo thấy số ngay, thả tay mới dàn lại trang
+function fontRangeSpec() {
+  return R.kind === 'pdf' && R.pdf ? { min: 100, max: 400, step: 25, val: Math.round(R.pdf.zoom * 100) } : { min: 60, max: 200, step: 10, val: settings.fontSize };
+}
+function paintFontRange(v) {
+  const el = $('fontRange'); const { min, max, step } = fontRangeSpec();
+  el.style.setProperty('--p', `${((v - min) / (max - min)) * 100}%`);
+  el.style.setProperty('--tick', `${(step / (max - min)) * 100}%`);
+  $('fontSizeVal').textContent = `${v}%`;
+}
+function showFontRange() {
+  const el = $('fontRange'); const { min, max, step, val } = fontRangeSpec();
+  Object.assign(el, { min, max, step });
+  el.value = val;
+  paintFontRange(val);
+}
+$('fontRange').oninput = (e) => paintFontRange(Number(e.target.value));
+$('fontRange').onchange = (e) => {
+  const v = Number(e.target.value);
+  if (R.kind === 'pdf') R.pdf?.setZoom(v / 100);
+  else if (v !== settings.fontSize) changeSetting({ fontSize: v });
+};
 $('fontUp').onclick = () => (R.kind === 'pdf' ? R.pdf?.zoomStep(1) : changeSetting({ fontSize: Math.min(200, settings.fontSize + 10) }));
 $('fontDown').onclick = () => (R.kind === 'pdf' ? R.pdf?.zoomStep(-1) : changeSetting({ fontSize: Math.max(60, settings.fontSize - 10) }));
 $('lhUp').onclick = () => changeSetting({ lineHeight: Math.min(2.4, +(settings.lineHeight + 0.1).toFixed(1)) });

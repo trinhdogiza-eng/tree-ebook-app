@@ -221,3 +221,18 @@ test('mở lại app: hiện ngay bản sao đúng trang đang đọc, rồi tha
   await page.locator('#btnBack').click();
   expect(await page.evaluate(() => localStorage.getItem('snapPos'))).toBeNull();
 });
+
+test('cỡ chữ là dải kéo: kéo đổi cỡ chữ, nút A nhỏ/A lớn đổi từng nấc', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub());
+  await openFirstBook(page);
+  await page.locator('#btnSettings').click();
+  await expect(page.locator('#fontRange')).toBeVisible();
+  expect(await page.locator('#fontRange').inputValue()).toBe('100');
+  await page.locator('#fontRange').fill('150');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('settings')).fontSize)).toBe(150);
+  await expect(page.locator('#fontSizeVal')).toHaveText('150%');
+  await page.locator('#fontDown').click();
+  await expect(page.locator('#fontSizeVal')).toHaveText('140%');
+  expect(await page.locator('#fontRange').inputValue()).toBe('140');
+});

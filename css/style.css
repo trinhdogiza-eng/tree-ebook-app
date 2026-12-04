@@ -296,6 +296,32 @@ body.has-sysbar #viewer { top: calc(28px + 24px + var(--safe-top)); }
 .setting select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); max-width: 60%; }
 .vn-pick { display: flex; gap: 8px; align-items: center; max-width: 64%; }
 .vn-pick select { max-width: none; min-width: 0; flex: 1; }
+/* Cỡ chữ: dải kéo (A nhỏ — dải có chấm từng nấc — A lớn) */
+.font-slider { flex-direction: column; align-items: stretch; gap: 6px; }
+.fs-head { display: flex; justify-content: space-between; align-items: baseline; }
+.fs-head #fontSizeVal { color: var(--muted); font-variant-numeric: tabular-nums; }
+.fs-row { display: flex; align-items: center; gap: 10px; }
+.fs-a { background: none; border: 0; padding: 4px 6px; color: var(--text); font-family: Georgia, 'Times New Roman', serif; cursor: pointer; line-height: 1; }
+.fs-small { font-size: 15px; color: var(--muted); }
+.fs-big { font-size: 30px; }
+#fontRange { --p: 30%; flex: 1; min-width: 0; height: 28px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; }
+#fontRange:focus { outline: none; }
+#fontRange::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--muted) 55%, transparent) 1.4px, transparent 1.9px) 0 50% / var(--tick, 7.14%) 100% repeat-x,
+    linear-gradient(var(--accent), var(--accent)) 0 0 / var(--p) 100% no-repeat,
+    color-mix(in srgb, var(--line) 80%, transparent);
+}
+#fontRange::-moz-range-track {
+  height: 6px; border-radius: 3px;
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--muted) 55%, transparent) 1.4px, transparent 1.9px) 0 50% / var(--tick, 7.14%) 100% repeat-x,
+    linear-gradient(var(--accent), var(--accent)) 0 0 / var(--p) 100% no-repeat,
+    color-mix(in srgb, var(--line) 80%, transparent);
+}
+#fontRange::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border-radius: 50%; background: var(--accent); border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+#fontRange::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); border: 0; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 .stepper { display: flex; align-items: center; gap: 10px; }
 .stepper button { width: 44px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; }
 .stepper span { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
