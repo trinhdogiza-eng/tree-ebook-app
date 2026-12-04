@@ -55,6 +55,7 @@ test('app Android: đọc to gửi cả loạt câu cho máy, tô câu đang đ�
   await expect(page.locator('#ttsVoiceSel option[value="d:vi-vn-x-gft-local"]')).toHaveCount(1);
   // trong app vẫn có giọng VieNeu (web thì không)
   await expect(page.locator('#ttsEngineSel option[value="vieneu"]')).toHaveCount(1);
+  await expect(page.locator('#ttsEngineSel')).toHaveValue('vieneu'); // mặc định trong app
   expect(realErrors(errors)).toEqual([]);
 });
 

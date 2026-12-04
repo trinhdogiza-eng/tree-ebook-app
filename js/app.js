@@ -20,8 +20,8 @@ import { AudiobookMaker } from './audiobook-maker.js';
 import { NativeSpeaker, nativeTts, nativeVoices, nativeHold } from './native-speech.js';
 
 /* global ePub */
-const APP_VERSION = '2.42';
-const APP_BUILD = 95; // phải trùng số trong CACHE của sw.js ('epub-reader-v95') — tăng mỗi lần phát hành
+const APP_VERSION = '2.43';
+const APP_BUILD = 96; // phải trùng số trong CACHE của sw.js ('epub-reader-v96') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -113,6 +113,11 @@ if (!EXPERIMENTS) {
     if (VIENEU_ON && el.classList.contains('exp-app')) return;
     if (el.tagName === 'OPTION') el.remove(); else el.hidden = true;
   });
+}
+// App Android: mặc định đọc bằng giọng VieNeu (Hải Đăng) — đổi 1 lần, sau đó vẫn chọn lại được trong Aa → Đọc to
+if (nativeTts() && !settings.vnAppDefault) {
+  settings.vnAppDefault = true;
+  if (settings.ttsEngine === 'auto' || settings.ttsEngine === 'device') settings.ttsEngine = 'vieneu';
 }
 // Giọng Piper "vivos-x_low" không chạy được (lỗi trong model) → đổi sang giọng AI rõ
 if (EXPERIMENTS && settings.bgVoice && settings.bgVoice !== 'off' && settings.bgVoice !== 'vi_VN-vais1000-medium') settings.bgVoice = 'vi_VN-vais1000-medium';
