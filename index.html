@@ -141,10 +141,12 @@
         <button data-theme="sepia" class="sw sepia" aria-label="Giấy"><span>Giấy</span></button>
         <button data-theme="dark" class="sw dark" aria-label="Tối"><span>Tối</span></button>
       </div>
-      <div class="setting">
-        <span id="fontLabel">Cỡ chữ</span>
-        <div class="stepper">
-          <button id="fontDown">A−</button><span id="fontSizeVal">100%</span><button id="fontUp">A+</button>
+      <div class="setting font-slider">
+        <div class="fs-head"><span id="fontLabel">Cỡ chữ</span><span id="fontSizeVal">100%</span></div>
+        <div class="fs-row">
+          <button type="button" id="fontDown" class="fs-a fs-small" aria-label="Chữ nhỏ hơn">A</button>
+          <input type="range" id="fontRange" min="60" max="200" step="10" value="100" aria-label="Cỡ chữ">
+          <button type="button" id="fontUp" class="fs-a fs-big" aria-label="Chữ to hơn">A</button>
         </div>
       </div>
       <div class="setting epub-only">
