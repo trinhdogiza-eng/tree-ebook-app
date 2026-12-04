@@ -120,3 +120,28 @@ test('trang Google chuyển về (trong Chrome) với state app_ → trang đưa
   expect(href).toContain('access_token=tok9');
   expect(href).toContain('state=app_abc');
 });
+
+test.describe('iPhone (web)', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  test('iPhone: có lại phần đọc tiếp bằng giọng AI khi khoá màn hình (bật lại cho máy đã bị tắt)', async ({ page }) => {
+    const errors = await serveApp(page);
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('settings', JSON.stringify({ bgVoice: 'off' })); }
+    });
+    await page.goto('/');
+    await addBook(page, await makeEpub({ title: 'iPhone' }));
+    await openFirstBook(page);
+    await page.click('#btnSettings');
+    await page.click('.set-tabs [data-tab="voice"]');
+    await expect(page.locator('#bgVoiceSel')).toBeVisible();
+    await expect(page.locator('#openVoiceSel')).toBeVisible();
+    expect(await page.locator('#bgVoiceSel').inputValue()).toBe('vi_VN-vais1000-medium');
+    expect(await page.locator('#ttsEngineSel option[value="vieneu"]').count()).toBe(0); // VieNeu vẫn ẩn
+    // chọn "Dừng đọc" thì giữ nguyên (chỉ bật lại 1 lần)
+    await page.locator('#bgVoiceSel').selectOption('off');
+    await page.waitForTimeout(300);
+    await page.reload();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('settings')).bgVoice)).toBe('off');
+    expect(realErrors(errors)).toEqual([]);
+  });
+});
