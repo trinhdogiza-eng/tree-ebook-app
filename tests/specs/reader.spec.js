@@ -198,3 +198,26 @@ test('thư viện: nhấn giữ 1 cuốn mở menu của app (không phải menu
   await book.click();
   await expect(page.locator('#reader')).toBeVisible();
 });
+
+test('mở lại app: hiện ngay bản sao đúng trang đang đọc, rồi thay bằng sách thật', async ({ page }) => {
+  await page.goto('/');
+  await addBook(page, await makeEpub());
+  await openFirstBook(page);
+  await settled(page);
+  await turnPages(page, 'ArrowRight', 3);
+  const at = await cfi(page);
+  await page.waitForTimeout(1200); // lưu bản sao khi trang đứng yên
+  const progress = await page.locator('#progressText').textContent();
+  await page.reload();
+  // Bản sao hiện ra trước khi sách thật nạp xong, cùng chữ trên thanh tiến độ
+  await page.locator('#snapView.ready').waitFor({ timeout: 5000 });
+  expect(await page.locator('#progressText').textContent()).toBe(progress);
+  const text = await page.frameLocator('#snapView iframe').locator('body').textContent();
+  expect(text).toContain('Chương 1');
+  // Sách thật nạp xong → bản sao biến mất, vẫn đúng trang
+  await expect(page.locator('#snapView')).toHaveCount(0, { timeout: 15_000 });
+  expect(await settled(page)).toBe(at);
+  // Về thư viện → lần sau mở app không hiện bản sao nữa
+  await page.locator('#btnBack').click();
+  expect(await page.evaluate(() => localStorage.getItem('snapPos'))).toBeNull();
+});

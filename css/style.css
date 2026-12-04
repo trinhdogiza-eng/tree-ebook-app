@@ -493,3 +493,9 @@ body[data-theme="dark"] .cp-bend { background: linear-gradient(to right, transpa
 .book-menu .dialog-body { display: flex; flex-direction: column; gap: 8px; }
 /* Thanh trên/dưới khi đọc, thanh đọc to: chạm giữ không chọn chữ (Android bật bảng tra từ điển che trang) */
 .reader-bar, #ttsBar, .topbar { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* Mở lại tức thì: bản sao tĩnh của trang đang đọc, hiện ngay khi mở app rồi mờ dần khi sách thật đã sẵn */
+.snap-view { position: absolute; overflow: hidden; background: var(--bg); z-index: 2; pointer-events: none; }
+.snap-view iframe { border: 0; display: block; opacity: 0; }
+.snap-view.ready iframe { opacity: 1; }
+.snap-view.fade { opacity: 0; transition: opacity .2s ease; }
