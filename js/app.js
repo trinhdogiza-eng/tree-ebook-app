@@ -20,8 +20,8 @@ import { AudiobookMaker } from './audiobook-maker.js';
 import { NativeSpeaker, nativeTts, nativeVoices, nativeHold } from './native-speech.js';
 
 /* global ePub */
-const APP_VERSION = '2.44';
-const APP_BUILD = 97; // phải trùng số trong CACHE của sw.js ('epub-reader-v97') — tăng mỗi lần phát hành
+const APP_VERSION = '2.45';
+const APP_BUILD = 98; // phải trùng số trong CACHE của sw.js ('epub-reader-v98') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -148,12 +148,12 @@ if (!lsGet('curlIntro', false)) {
 const lastBook = {
   KEY: 'lastBook',
   remember(id) { lsSet(this.KEY, id); },
-  forget(id) { if (!id || lsGet(this.KEY, null) === id) localStorage.removeItem(this.KEY); },
+  forget(id) { if (!id || lsGet(this.KEY, null) === id) { localStorage.removeItem(this.KEY); snapHide(true); snapClear(); } },
   async resume() {
     const id = lsGet(this.KEY, null);
-    if (!id) return;
+    if (!id) { snapHide(true); return; }
     if (!(await db.get('files', id))) { this.forget(id); return; }
-    openBook(id);
+    await openBook(id);
   },
 };
 document.body.dataset.theme = settings.theme;
@@ -1110,14 +1110,17 @@ async function openBook(id) {
   R.kind = meta.format === 'pdf' ? 'pdf' : 'epub';
   track(`mo-sach/${R.kind}`);
   showView('reader');
-  $('reader').classList.remove('immersive');
+  const snap = !!$('snapView'); // đang hiện bản sao trang cũ → giữ nguyên chữ trên 2 thanh cho khỏi nháy
+  if (!snap) $('reader').classList.remove('immersive');
   $('reader').classList.toggle('is-pdf', R.kind === 'pdf');
   $('fontLabel').textContent = R.kind === 'pdf' ? 'Phóng to' : 'Cỡ chữ';
   $('rTitle').textContent = meta.title;
-  $('rChapter').textContent = meta.author || '';
-  $('progressText').textContent = 'Đang mở…';
+  if (!snap) {
+    $('rChapter').textContent = meta.author || '';
+    $('progressText').textContent = 'Đang mở…';
+  }
   $('syncText').textContent = '';
-  $('progressSlider').disabled = true;
+  if (!snap) $('progressSlider').disabled = true;
   renderToc();
 
   if (R.kind === 'epub') {
@@ -1139,6 +1142,7 @@ async function openBook(id) {
 
   if (R.kind === 'pdf') { if (!(await openPdfReader(file.data, start))) return; }
   else await createRendition(start);
+  snapHide(); // sách PDF (sách EPUB đã bỏ bản sao trong createRendition)
   R.openMs = Math.round(performance.now() - R.openedAt);
   updateSyncText();
   wakeUpdate(true);
@@ -1521,6 +1525,8 @@ async function createRendition(cfi) {
   // → có thể mở lệch vài trang về trước. Kiểm tra lại; lệch thì nhảy lại đúng trang (lúc này chương đã dàn xong).
   if (cfi) await keepPosition(rendition, cfi);
   R.viewSize = viewerSize();
+  // Đợi 1 khung hình để trang thật vẽ xong rồi mới bỏ bản sao tức thì
+  requestAnimationFrame(() => requestAnimationFrame(() => snapHide()));
   // Nạp sẵn chương kế ngay khi mở (epub.js chỉ tự kiểm tra khi có cuộn trang)
   setTimeout(() => { try { if (R.rendition === rendition) rendition.manager?.check?.(); } catch { /* bỏ qua */ } }, 400);
   if (ttsRestartAfterRender) { ttsRestartAfterRender = false; setTimeout(ttsStart, 300); }
@@ -1540,6 +1546,113 @@ if (window.ResizeObserver) {
       createRendition(R.line || R.cfi);
     }, 300);
   }).observe($('viewer'));
+}
+
+/* ----- Mở lại tức thì: "ảnh chụp" trang đang đọc ----- */
+// iPhone hay tắt hẳn app web khi nằm nền lâu → lần mở sau phải nạp lại cả cuốn (giải nén, dàn trang, xếp chữ)
+// mất 1–3 giây. Ta lưu sẵn bản sao tĩnh của chương đang đọc (HTML đã dàn trang + vị trí trang) để lúc mở app
+// hiện NGAY đúng trang cũ, trong khi sách thật nạp ngầm bên dưới rồi thay vào (giống app cài đặt).
+// HTML chương lưu trong IndexedDB (có thể lớn), vị trí + chữ trên 2 thanh lưu trong localStorage (đọc tức thì).
+const SNAP_KEY = 'snapPos', SNAP_ID = '__snap';
+const winKey = () => `${innerWidth}x${innerHeight}`;
+let snapSig = '', snapTimer = 0;
+function snapClear() {
+  clearTimeout(snapTimer);
+  snapSig = '';
+  localStorage.removeItem(SNAP_KEY);
+  db.del('locations', SNAP_ID).catch(() => {});
+}
+// HTML tĩnh của chương: thay các tệp CSS (blob: của epub.js, mất khi tải lại app) bằng nội dung CSS viết thẳng
+// vào trang; ẩn ảnh (cũng là blob:) nhưng giữ chỗ để trang dàn y hệt.
+function snapHtml(doc) {
+  const root = doc.documentElement.cloneNode(true);
+  const sheets = [...doc.styleSheets];
+  root.querySelectorAll('link[rel~="stylesheet"]').forEach((link) => {
+    const sh = sheets.find((s) => s.href && s.href === link.href);
+    let css = '';
+    try { css = [...(sh?.cssRules || [])].map((r) => r.cssText).join('\n'); } catch { /* không đọc được: bỏ */ }
+    const st = doc.createElement('style');
+    st.textContent = css;
+    link.replaceWith(st);
+  });
+  root.querySelectorAll('script').forEach((s) => s.remove());
+  const hide = doc.createElement('style');
+  hide.textContent = 'img,image,video{visibility:hidden!important}';
+  (root.querySelector('head') || root).appendChild(hide);
+  return '<!DOCTYPE html>' + root.outerHTML;
+}
+function snapSave() {
+  clearTimeout(snapTimer);
+  if (R.kind !== 'epub' || !R.rendition || !R.id || turnBusy() || $('snapView')) return;
+  if (!$('reader').classList.contains('active')) return;
+  const p = pager();
+  if (!p) return;
+  const scroll = p.c.scrollLeft;
+  const view = pageEls().find((v) => v.offsetLeft <= scroll + 1 && scroll < v.offsetLeft + v.offsetWidth - 1);
+  const src = view?.querySelector('iframe');
+  if (!src?.contentDocument?.body || !src.offsetHeight) return;
+  try {
+    const sig = `${R.id}|${view.dataset?.index ?? ''}|${src.src || ''}|${curlSig(src)}`;
+    if (sig !== snapSig) {
+      snapSig = sig;
+      db.put('locations', { id: SNAP_ID, bookId: R.id, sig, html: snapHtml(src.contentDocument) }).catch(() => { snapSig = ''; });
+    }
+    lsSet(SNAP_KEY, {
+      id: R.id, sig, win: winKey(), vw: viewerSize(), theme: settings.theme,
+      x: Math.round(scroll - view.offsetLeft), w: p.c.offsetWidth, h: src.offsetHeight,
+      title: $('rTitle').textContent, chapter: $('rChapter').textContent, progress: $('progressText').textContent,
+      slider: $('progressSlider').value, immersive: $('reader').classList.contains('immersive'),
+    });
+  } catch (e) { logError(e, 'snap-save'); }
+}
+// Lưu khi trang đứng yên (sau khi lật) và ngay khi app bị đưa xuống nền
+const snapSoon = () => { clearTimeout(snapTimer); snapTimer = setTimeout(snapSave, 700); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) snapSave(); });
+window.addEventListener('pagehide', snapSave);
+
+// Lúc mở app: hiện ngay bản sao trang cũ (chỉ khi màn hình cùng cỡ/cùng nền → trang dàn y hệt)
+function snapShow() {
+  const s = lsGet(SNAP_KEY, null);
+  if (!s || s.id !== lsGet(lastBook.KEY, null) || s.win !== winKey() || s.theme !== settings.theme) return false;
+  showView('reader');
+  if (viewerSize() !== s.vw) { showView('library'); return false; }
+  $('reader').classList.toggle('immersive', !!s.immersive);
+  $('rTitle').textContent = s.title || '';
+  $('rChapter').textContent = s.chapter || '';
+  $('progressText').textContent = s.progress || '';
+  $('progressSlider').value = s.slider || 0;
+  const v = $('viewer');
+  const box = document.createElement('div');
+  box.id = 'snapView';
+  box.className = 'snap-view';
+  Object.assign(box.style, { left: `${v.offsetLeft}px`, top: `${v.offsetTop}px`, width: `${v.offsetWidth}px`, height: `${v.offsetHeight}px` });
+  v.after(box);
+  db.get('locations', SNAP_ID).then((rec) => {
+    if (!rec || rec.bookId !== s.id || rec.sig !== s.sig || !box.isConnected) { snapHide(true); return; }
+    const f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-same-origin'); // chỉ để hiển thị, không chạy script
+    f.setAttribute('aria-hidden', 'true');
+    f.tabIndex = -1;
+    Object.assign(f.style, { width: `${s.w}px`, height: `${s.h}px` });
+    f.onload = () => {
+      const se = f.contentDocument?.scrollingElement;
+      if (se) se.scrollLeft = s.x; else f.style.transform = `translateX(${-s.x}px)`;
+      box.classList.add('ready');
+    };
+    f.srcdoc = rec.html;
+    box.appendChild(f);
+  }).catch(() => snapHide(true));
+  setTimeout(() => snapHide(), 15000); // phòng khi sách không mở được
+  return true;
+}
+// Sách thật đã dàn xong đúng trang → bỏ bản sao (mờ dần cho khỏi thấy "nháy")
+function snapHide(now = false) {
+  const box = $('snapView');
+  if (!box) return;
+  box.removeAttribute('id');
+  if (now || !box.classList.contains('ready') || reduceMotion()) { box.remove(); return; }
+  box.classList.add('fade');
+  setTimeout(() => box.remove(), 220);
 }
 
 // Trang đang hiện có chứa vị trí `target` (CFI) không? Không thì hiện lại đúng trang chứa nó.
@@ -1957,6 +2070,7 @@ function onRelocated(loc) {
   document.querySelectorAll('#tocList a').forEach((a, i) => a.classList.toggle('current', R.flatToc[i] === ch));
   updateProgressUI();
 
+  snapSoon();
   if (R.skipNextSave) { R.skipNextSave = false; return; }
   saveProgress(ch?.label || '');
 }
@@ -2080,6 +2194,8 @@ function onRemoteChange(data) {
 }
 
 async function closeBook() {
+  snapHide(true);
+  snapClear();
   if (abMaker.running && makeBook?.book === R.book) { abQueueStop(); abMaker.stop(); endMakeBook(); }
   setTimeout(() => autoMake(0), 3000); // ở thư viện vẫn tạo dần cho các truyện khác
   readTick(null);
@@ -3850,9 +3966,11 @@ function onUser(u) {
 /* ================= Khởi động ================= */
 db.requestPersistence();
 applyChrome();
+// Mở lại sách đang đọc: hiện ngay bản sao trang cũ (trước cả thư viện), sách thật nạp ngầm rồi thay vào
+if (settings.startView === 'resume') snapShow();
 renderLibrary();
 updateAccountUI();
-if (settings.startView === 'resume') lastBook.resume().catch(() => {});
+if (settings.startView === 'resume') lastBook.resume().catch(() => snapHide(true));
 sync.init(onUser).then(() => {
   const err = sync.takeLastError();
   if (err) toast(`Đăng nhập không thành công: ${err}`, null, null, 8000);
