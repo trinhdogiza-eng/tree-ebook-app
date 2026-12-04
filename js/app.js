@@ -20,8 +20,8 @@ import { AudiobookMaker } from './audiobook-maker.js';
 import { NativeSpeaker, nativeTts, nativeVoices, nativeHold } from './native-speech.js';
 
 /* global ePub */
-const APP_VERSION = '2.43';
-const APP_BUILD = 96; // phải trùng số trong CACHE của sw.js ('epub-reader-v96') — tăng mỗi lần phát hành
+const APP_VERSION = '2.44';
+const APP_BUILD = 97; // phải trùng số trong CACHE của sw.js ('epub-reader-v97') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -106,11 +106,18 @@ const settings = Object.assign(
 const EXPERIMENTS = (() => { try { return localStorage.getItem('treeExperiments') === '1'; } catch { return false; } })(); // bật lại: localStorage treeExperiments = '1'
 // App Android: giọng VieNeu vẫn dùng được (app giữ chạy khi khoá máy, xem nativeHold)
 const VIENEU_ON = EXPERIMENTS || nativeTts();
+// iPhone/iPad (web): giữ phần đọc tiếp bằng giọng AI khi khoá màn hình như bản 2.36
+const IOS_WEB = !nativeTts() && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+if (IOS_WEB && !settings.iosBgOn) {
+  settings.iosBgOn = true; // bản 2.40–2.43 đã tắt → bật lại 1 lần
+  if (!settings.bgVoice || settings.bgVoice === 'off') settings.bgVoice = 'vi_VN-vais1000-medium';
+}
 if (!EXPERIMENTS) {
   if (settings.ttsEngine === 'vieneu' && !VIENEU_ON) settings.ttsEngine = 'auto';
-  Object.assign(settings, { abAuto: false, abUse: false, bgVoice: 'off', openVoice: 'device' });
+  Object.assign(settings, { abAuto: false, abUse: false }, IOS_WEB ? {} : { bgVoice: 'off', openVoice: 'device' });
   document.querySelectorAll('.exp').forEach((el) => {
     if (VIENEU_ON && el.classList.contains('exp-app')) return;
+    if (IOS_WEB && el.classList.contains('exp-ios')) return;
     if (el.tagName === 'OPTION') el.remove(); else el.hidden = true;
   });
 }
@@ -121,7 +128,7 @@ if (nativeTts() && !settings.deviceAppDefault) {
   if (settings.ttsEngine === 'vieneu' || settings.ttsEngine === 'auto') settings.ttsEngine = 'device';
 }
 // Giọng Piper "vivos-x_low" không chạy được (lỗi trong model) → đổi sang giọng AI rõ
-if (EXPERIMENTS && settings.bgVoice && settings.bgVoice !== 'off' && settings.bgVoice !== 'vi_VN-vais1000-medium') settings.bgVoice = 'vi_VN-vais1000-medium';
+if ((EXPERIMENTS || IOS_WEB) && settings.bgVoice && settings.bgVoice !== 'off' && settings.bgVoice !== 'vi_VN-vais1000-medium') settings.bgVoice = 'vi_VN-vais1000-medium';
 const saveSettings = () => lsSet('settings', settings);
 // Bản 2.24: lật giấy 3D thành mặc định (người đang dùng lật giấy phẳng được chuyển 1 lần, vẫn chọn lại được trong Aa)
 // 2.29: phông mặc định Literata (phông sách in, đủ dấu tiếng Việt, kèm sẵn trong app) cho máy đang để "Theo sách"
