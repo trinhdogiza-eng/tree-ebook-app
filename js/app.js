@@ -114,10 +114,11 @@ if (!EXPERIMENTS) {
     if (el.tagName === 'OPTION') el.remove(); else el.hidden = true;
   });
 }
-// App Android: mặc định đọc bằng giọng VieNeu (Hải Đăng) — đổi 1 lần, sau đó vẫn chọn lại được trong Aa → Đọc to
-if (nativeTts() && !settings.vnAppDefault) {
-  settings.vnAppDefault = true;
-  if (settings.ttsEngine === 'auto' || settings.ttsEngine === 'device') settings.ttsEngine = 'vieneu';
+// App Android: VieNeu trên điện thoại chậm, đọc ngắt quãng → mặc định giọng Google của máy (mượt, chạy nền).
+// Đổi 1 lần cho máy đang để VieNeu; sau đó vẫn chọn lại VieNeu được trong Aa → Đọc to.
+if (nativeTts() && !settings.deviceAppDefault) {
+  settings.deviceAppDefault = true;
+  if (settings.ttsEngine === 'vieneu' || settings.ttsEngine === 'auto') settings.ttsEngine = 'device';
 }
 // Giọng Piper "vivos-x_low" không chạy được (lỗi trong model) → đổi sang giọng AI rõ
 if (EXPERIMENTS && settings.bgVoice && settings.bgVoice !== 'off' && settings.bgVoice !== 'vi_VN-vais1000-medium') settings.bgVoice = 'vi_VN-vais1000-medium';
