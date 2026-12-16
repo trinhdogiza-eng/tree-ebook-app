@@ -1,4 +1,6 @@
 # Mỗi giờ đăng các bài đã duyệt (đã nằm trong facebook/bai-dang/ trên main) đến giờ lên Page Facebook.
+# Mỗi ngày (sau 6h sáng giờ Việt Nam) đăng thêm bài tử vi 12 con giáp (facebook/tu-vi-hang-ngay.mjs).
+# Tắt bài tử vi: đặt biến TUVI_HANG_NGAY = tat (Settings → Secrets and variables → Actions → Variables).
 # Cần secret FB_PAGE_TOKEN (mã Page Tree Ebook); FB_PAGE_ID mặc định là Page Tree Ebook (Settings → Secrets and variables → Actions).
 name: Đăng Facebook
 
@@ -26,6 +28,8 @@ jobs:
         with:
           node-version: 22
       - name: Đăng bài đến giờ
+        id: bai
+        continue-on-error: true
         env:
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID || '104643061023497' }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
@@ -36,6 +40,26 @@ jobs:
           else
             node facebook/dang-bai.mjs
           fi
+      - name: Hôm nay cần đăng tử vi?
+        id: tuvi
+        env:
+          TUVI_HANG_NGAY: ${{ vars.TUVI_HANG_NGAY }}
+        run: node facebook/tu-vi-hang-ngay.mjs --kiem-tra >> "$GITHUB_OUTPUT"
+      - name: Cài trình duyệt để vẽ ảnh tử vi
+        if: steps.tuvi.outputs.can == '1'
+        working-directory: tests
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y -qq fonts-noto-color-emoji
+      - name: Đăng tử vi 12 con giáp
+        if: steps.tuvi.outputs.can == '1'
+        env:
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID || '104643061023497' }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          TUVI_HANG_NGAY: ${{ vars.TUVI_HANG_NGAY }}
+        run: |
+          if [ -z "$FB_PAGE_TOKEN" ]; then node facebook/tu-vi-hang-ngay.mjs --thu; else node facebook/tu-vi-hang-ngay.mjs; fi
       - name: Lưu bài đã đăng
         if: always()
         run: |
@@ -43,3 +67,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add facebook
           git diff --cached --quiet || (git commit -m "Facebook: chuyển bài đã đăng sang da-dang" && git push)
+      - name: Báo lỗi đăng bài
+        if: steps.bai.outcome == 'failure'
+        run: exit 1

@@ -37,6 +37,17 @@ App để ở chế độ phát triển (Development) là đủ, vì chỉ đăn
    Mã Page Tree Ebook (104643061023497) đã có sẵn trong lịch chạy; chỉ khi đổi sang Page khác mới cần thêm secret `FB_PAGE_ID`.
 3. Thử ngay: vào tab **Actions → Đăng Facebook → Run workflow**. Nếu chạy xanh là xong.
 
+## Bài tử vi 12 con giáp hằng ngày
+
+Mỗi ngày, sau 6h sáng giờ Việt Nam, GitHub tự đăng 1 bài tử vi: ảnh tổng hợp 12 con giáp và nội dung chữ
+(sao sự nghiệp, tài lộc, sức khỏe, tình cảm, con số may mắn), tính đúng như mục Tử vi trong app.
+Không cần duyệt từng ngày. Ngày đã đăng được ghi trong `facebook/tu-vi/da-dang.txt`.
+
+- Xem trước trên máy: `node facebook/tu-vi-hang-ngay.mjs --thu --ngay 2026-12-20` (cần `cd tests && npm ci` trước),
+  ảnh và chữ nằm trong `facebook/tu-vi/thu/`.
+- Tạm dừng: vào https://github.com/trinhdogiza-eng/tree-ebook-app/settings/variables/actions, thêm biến
+  `TUVI_HANG_NGAY` = `tat`. Xoá biến để đăng lại.
+
 ## Tự viết hoặc sửa một bài
 
 ```
