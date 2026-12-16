@@ -38,3 +38,12 @@ test('chấm điểm số điện thoại và biển số từ đường dẫn, 
   await expect(page.locator('#kq-tuoi .big')).toHaveText('Canh Ngọ');
   expect(errors).toEqual([]);
 });
+
+test('mục Tử vi trong app có nút dẫn sang trang số đẹp', async ({ page }) => {
+  await serveApp(page);
+  await page.goto('/');
+  await page.click('#dockTuvi');
+  const link = page.locator('#tvSoDep');
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'tu-vi/');
+});

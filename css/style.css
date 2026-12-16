@@ -484,6 +484,13 @@ body[data-theme="dark"] .dock { box-shadow: 0 10px 30px rgba(0, 0, 0, .5), inset
   background: color-mix(in srgb, var(--text) 7%, transparent); }
 .tv-tabs button { border: 0; background: none; border-radius: 999px; padding: 9px 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
 .tv-tabs button.on { background: var(--surface); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.tv-sodep { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; text-decoration: none;
+  color: var(--tv-cream); background: linear-gradient(135deg, #9a1d22, var(--tv-red) 60%, var(--tv-red2));
+  box-shadow: inset 0 0 0 1px rgba(244, 207, 114, .45), 0 4px 12px rgba(60, 5, 8, .2); }
+.tv-sodep-icon { font-size: 26px; }
+.tv-sodep b { display: block; color: var(--tv-gold); font-size: 15.5px; }
+.tv-sodep small { display: block; font-size: 13px; opacity: .9; line-height: 1.35; }
+.tv-sodep-go { margin-left: auto; font-size: 26px; color: var(--tv-gold); }
 .tv-daybar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .tv-daybar .icon { font-size: 26px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
 .tv-day { text-align: center; display: flex; flex-direction: column; }

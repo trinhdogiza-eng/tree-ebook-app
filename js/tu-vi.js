@@ -428,6 +428,11 @@ export function initTuVi(root, opts = {}) {
       <button type="button" role="tab" data-mode="ngay" class="on">12 con giáp hôm nay</button>
       <button type="button" role="tab" data-mode="ca-nhan">Tử vi theo ngày sinh</button>
     </div>
+    <a class="tv-sodep" href="tu-vi/" id="tvSoDep">
+      <span class="tv-sodep-icon" aria-hidden="true">🔢</span>
+      <span><b>Số đẹp &amp; hướng nhà</b><small>Chấm điểm số điện thoại, biển số xe theo tuổi, xem hướng nhà hợp mệnh</small></span>
+      <span class="tv-sodep-go" aria-hidden="true">›</span>
+    </a>
     <div class="tv-pane" data-mode="ngay">
       <div class="tv-daybar">
         <button type="button" class="icon" data-step="-1" aria-label="Ngày trước">‹</button>
