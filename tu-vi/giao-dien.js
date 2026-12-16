@@ -1,5 +1,7 @@
 // Giao diện trang Tử vi & số đẹp
 import { xemTuoi, chuanHoaSdt, chamSdt, tachBienSo, chamBienSo } from './tinh.js';
+import { chamXongDat, goiYXongDat, ngayTet, thongTinNam } from './xong-dat.js';
+import { solarToLunar } from './lich-am.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -123,6 +125,80 @@ function chamSo(loai) {
   return true;
 }
 
+// ---------- Xông đất ----------
+function namTetToi() {
+  const n = new Date();
+  const am = solarToLunar(n.getDate(), n.getMonth() + 1, n.getFullYear());
+  return am.month === 1 && am.day <= 10 ? am.year : am.year + 1;
+}
+const lopDiem = (d) => (d >= 7.5 ? 'good' : d >= 6 ? 'ok' : d >= 4.5 ? 'mid' : 'bad');
+const dauPhan = (t) => (t === true ? '<b class="good">✓</b>' : t === false ? '<b class="bad">✗</b>' : '<b class="muted">•</b>');
+
+function veXongDat() {
+  const t = tuoiHienTai();
+  const nam = namTetToi();
+  const n = thongTinNam(nam);
+  const box = $('#kq-xongdat');
+  const tet = ngayTet(nam);
+  const bangTet = `
+    <div class="card">
+      <h3>Ngày giờ đẹp ba ngày Tết</h3>
+      <ul class="tet">${tet.map((d) => `
+        <li><div><b>Mùng ${d.mung}</b> · ${d.thu} ${d.d}/${d.m}/${d.y} · ngày ${d.canChi}</div>
+        <div class="muted">Giờ hoàng đạo: ${d.gio.join(', ')}</div>
+        <div class="muted">Xuất hành: Hỷ thần hướng <b>${d.hyThan}</b>, Tài thần hướng <b>${d.taiThan}</b></div></li>`).join('')}
+      </ul>
+      <p class="hint">Người xông đất nên đến vào giờ hoàng đạo của sáng mùng 1, ở lại chốc lát, vui vẻ và chúc may mắn.</p>
+    </div>`;
+  if (!t) {
+    box.innerHTML = `<div class="card hero"><div class="big">Tết ${n.canChi}</div><div class="muted">Năm ${nam}, mệnh ${n.napAm}</div></div>
+      <p class="empty">Nhập ngày sinh của gia chủ ở trên để xem tuổi nào xông đất hợp nhất.</p>${bangTet}`;
+    return;
+  }
+  const ds = goiYXongDat(t.am.year, nam);
+  const the = (r) => `<li class="xd ${lopDiem(r.diem)}"><div><b>${r.khach.y}</b> ${r.khach.canChi} <span class="muted">(${r.tuoi} tuổi)</span></div>
+    <div class="muted">${r.khach.napAm}${r.tamTai ? ' · phạm tam tai' : ''}</div><div class="d">${r.diem.toFixed(1)}</div></li>`;
+  const tot = ds.filter((r) => !r.tamTai).slice(0, 8);
+  const tranh = ds.slice(-6).reverse();
+  box.innerHTML = `
+    <div class="card hero">
+      <div class="muted">Gia chủ tuổi ${t.canChi} (${t.napAm})</div>
+      <div class="big">Tết ${n.canChi}</div>
+      <div class="muted">Năm ${nam}, mệnh ${n.napAm} · mùng 1 là ${tet[0].d}/${tet[0].m}/${tet[0].y}</div>
+    </div>
+    <div class="card"><h3>Tuổi xông đất hợp nhất</h3><ul class="xds">${tot.map(the).join('')}</ul>
+      <p class="hint">Xếp theo điểm hợp với gia chủ (ngũ hành, thiên can, địa chi) và hợp với năm ${n.canChi}. Tuổi phạm tam tai năm nay đã được loại khỏi danh sách này. Bấm vào một tuổi để xem chi tiết.</p></div>
+    <div class="card"><h3>Tuổi nên tránh</h3><ul class="xds">${tranh.map(the).join('')}</ul></div>
+    ${bangTet}`;
+  box.querySelectorAll('.xd').forEach((li) => li.addEventListener('click', () => {
+    $('#khach').value = li.querySelector('b').textContent;
+    xemKhach();
+    $('#form-xongdat').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+}
+
+function xemKhach() {
+  const t = tuoiHienTai();
+  const box = $('#kq-khach');
+  const y = Number($('#khach').value);
+  if (!$('#khach').value) { box.innerHTML = ''; return; }
+  if (!t) { box.innerHTML = '<p class="error">Nhập ngày sinh của gia chủ ở trên trước.</p>'; return; }
+  if (!(y >= 1920 && y <= 2030)) { box.innerHTML = '<p class="error">Năm sinh chưa đúng.</p>'; return; }
+  const r = chamXongDat(t.am.year, y, namTetToi());
+  const nhom = [...new Set(r.phan.map((p) => p.nhom))];
+  box.innerHTML = `
+    <div class="card hero score ${lopDiem(r.diem)}">
+      <div class="muted">Người sinh năm ${y}, tuổi ${r.khach.canChi} (${r.khach.napAm})</div>
+      <div class="big">${r.diem.toFixed(1)}<small>/10</small></div>
+      <div class="grade">${r.xepLoai}</div>
+      <div class="meter"><i style="width:${Math.round(r.diem * 10)}%"></i></div>
+    </div>
+    ${nhom.map((g) => `<div class="card"><h3>${g}</h3><ul class="parts xdp">${r.phan.filter((p) => p.nhom === g).map((p) => `
+      <li><span>${dauPhan(p.tot)} ${p.ten}<br><small class="muted">${p.y}</small></span><b>${p.diem.toFixed(1)}/${p.toiDa}</b></li>`).join('')}</ul></div>`).join('')}
+    ${r.tamTai ? `<p class="error">Tuổi ${r.khach.canChi} phạm tam tai năm ${r.nam.canChi} (trừ 1,5 điểm).</p>` : ''}
+    <p class="hint">Người sinh tháng 1, đầu tháng 2 dương lịch (trước Tết) thì tính theo năm trước. Ví dụ sinh 20/1/1990 là tuổi Kỷ Tỵ 1989.</p>`;
+}
+
 // ---------- Chia sẻ, lưu, đường dẫn ----------
 function duongDan(loai) {
   const u = new URL(location.href.split('?')[0].split('#')[0]);
@@ -156,6 +232,8 @@ function moTab(ten) {
 
 function capNhatTatCa() {
   veTuoi();
+  veXongDat();
+  xemKhach();
   chamSo('sdt');
   chamSo('bien');
 }
@@ -174,7 +252,8 @@ document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('cli
 ngaySinh.addEventListener('change', () => { luu(); capNhatTatCa(); });
 document.querySelectorAll('input[name="gt"]').forEach((r) => r.addEventListener('change', () => { luu(); capNhatTatCa(); }));
 $('#form-sdt').addEventListener('submit', (e) => { e.preventDefault(); $('#sdt').blur(); chamSo('sdt'); });
+$('#form-xongdat').addEventListener('submit', (e) => { e.preventDefault(); $('#khach').blur(); xemKhach(); });
 $('#form-bien').addEventListener('submit', (e) => { e.preventDefault(); $('#bien').blur(); chamSo('bien'); });
 
 capNhatTatCa();
-moTab(q.get('sdt') ? 'sdt' : q.get('bien') ? 'bien' : 'tuoi');
+moTab(q.get('sdt') ? 'sdt' : q.get('bien') ? 'bien' : ['xongdat', 'tuoi'].includes(q.get('xem')) ? q.get('xem') : 'tuoi');

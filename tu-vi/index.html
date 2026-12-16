@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Xem tuổi, số điện thoại, biển số xe đẹp theo phong thủy | Tree Ebook</title>
-  <meta name="description" content="Xem tuổi, mệnh ngũ hành, hướng nhà hợp tuổi; chấm điểm số điện thoại và biển số xe theo quẻ Kinh Dịch, số nút, ngũ hành. Miễn phí, không cần đăng ký.">
+  <meta name="description" content="Xem tuổi xông đất Tết hợp gia chủ, mệnh ngũ hành, hướng nhà hợp tuổi; chấm điểm số điện thoại và biển số xe theo quẻ Kinh Dịch, số nút, ngũ hành. Miễn phí, không cần đăng ký.">
   <meta name="theme-color" content="#8f2d1f">
   <meta property="og:title" content="Xem tuổi, số điện thoại, biển số xe đẹp | Tree Ebook">
   <meta property="og:description" content="Chấm điểm số điện thoại, biển số xe theo tuổi. Xem mệnh, hướng nhà hợp tuổi.">
@@ -16,7 +16,7 @@
   <header class="top">
     <a class="back" href="../" title="Về Tree Ebook">Tree Ebook</a>
     <h1>Tử vi &amp; số đẹp</h1>
-    <p class="sub">Xem tuổi, hướng nhà, chấm điểm số điện thoại và biển số xe theo tuổi của bạn</p>
+    <p class="sub">Xem tuổi, hướng nhà, chọn tuổi xông đất, chấm điểm số điện thoại và biển số xe theo tuổi của bạn</p>
   </header>
 
   <main>
@@ -39,6 +39,7 @@
       <button role="tab" data-tab="tuoi" aria-selected="true">Tuổi &amp; hướng nhà</button>
       <button role="tab" data-tab="sdt">Số điện thoại</button>
       <button role="tab" data-tab="bien">Biển số xe</button>
+      <button role="tab" data-tab="xongdat">Xông đất</button>
     </nav>
 
     <section class="panel" id="tab-tuoi">
@@ -63,6 +64,17 @@
         <button type="submit">Chấm điểm</button>
       </form>
       <div id="kq-bien" class="result"></div>
+    </section>
+
+    <section class="panel" id="tab-xongdat" hidden>
+      <div id="kq-xongdat" class="result"></div>
+      <form class="card ask" id="form-xongdat">
+        <label>Kiểm tra người định mời (năm sinh)
+          <input id="khach" type="number" inputmode="numeric" min="1920" max="2030" placeholder="Ví dụ 1990">
+        </label>
+        <button type="submit">Xem hợp không</button>
+      </form>
+      <div id="kq-khach" class="result"></div>
     </section>
 
     <p class="note">Kết quả tính theo các quy tắc phổ thông (lịch âm, ngũ hành nạp âm, Bát trạch, quẻ Mai Hoa Dịch số, số nút) và chỉ mang tính <b>tham khảo, giải trí</b>. Trang không lưu hay gửi số của bạn đi đâu.</p>

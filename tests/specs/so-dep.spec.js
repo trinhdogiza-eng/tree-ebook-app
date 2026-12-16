@@ -47,3 +47,24 @@ test('mục Tử vi trong app có nút dẫn sang trang số đẹp', async ({ p
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute('href', 'tu-vi/');
 });
+
+test('xông đất: Tết 2027, gợi ý tuổi, kiểm tra một người', async ({ page }) => {
+  const errors = await serveApp(page);
+  await page.goto('/tu-vi/index.html');
+  const r = await page.evaluate(async () => {
+    const x = await import('/tu-vi/xong-dat.js');
+    const tet = x.ngayTet(2027);
+    const g = x.goiYXongDat(1987, 2027);
+    return { tet: tet[0], top: g[0], c: x.chamXongDat(1987, 1984, 2027), n: x.thongTinNam(2027).napAm, tamTai: x.chamXongDat(1987, 1999, 2027).tamTai };
+  });
+  expect([r.tet.d, r.tet.m, r.tet.canChi]).toEqual([6, 2, 'Bính Thìn']);
+  expect(r.n).toBe('Thiên Hà Thủy');
+  expect(r.top.diem).toBeGreaterThanOrEqual(r.c.diem);
+  expect(r.tamTai).toBe(true); // Kỷ Mão 1999 phạm tam tai năm Mùi
+  await page.goto('/tu-vi/index.html?ns=1987-05-08&gt=nam&xem=xongdat');
+  await expect(page.locator('#kq-xongdat .xd')).toHaveCount(14);
+  await page.fill('#khach', '1990');
+  await page.click('#form-xongdat button');
+  await expect(page.locator('#kq-khach .grade')).toBeVisible();
+  expect(errors).toEqual([]);
+});
