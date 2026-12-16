@@ -1,8 +1,9 @@
 // Bài tử vi 12 con giáp hằng ngày lên Page Facebook: ảnh tổng hợp 12 tuổi + nội dung chữ.
-// Tính từ js/tu-vi.js (cùng kết quả với mục Tử vi trong app). Đăng 1 lần/ngày, sau 6h sáng giờ Việt Nam.
+// Tính từ js/tu-vi.js (cùng kết quả với mục Tử vi trong app). Đăng trước 1 ngày: từ 17:10 giờ Việt Nam
+// đăng bài cho ngày hôm sau (17:10 ngày 16/12 → bài ngày 17/12).
 // Ngày đã đăng được ghi vào facebook/tu-vi/da-dang.txt (bot lưu lại lên main).
 //
-//   node facebook/tu-vi-hang-ngay.mjs --kiem-tra      in "can=1" nếu hôm nay cần đăng (không cần trình duyệt)
+//   node facebook/tu-vi-hang-ngay.mjs --kiem-tra      in "can=1" nếu đến giờ đăng bài ngày mai (không cần trình duyệt)
 //   node facebook/tu-vi-hang-ngay.mjs --thu           tạo ảnh + chữ vào facebook/tu-vi/thu/, không đăng
 //   node facebook/tu-vi-hang-ngay.mjs [--ngay 2026-12-17]   đăng thật (cần FB_PAGE_ID, FB_PAGE_TOKEN)
 // Tắt: đặt biến TUVI_HANG_NGAY=tat (Settings → Secrets and variables → Actions → Variables).
@@ -19,21 +20,24 @@ const ROOT = join(THU_MUC, '..');
 const TU_VI = join(THU_MUC, 'tu-vi');
 const DA_DANG = join(TU_VI, 'da-dang.txt');
 const GRAPH = `https://graph.facebook.com/${process.env.FB_GRAPH_VERSION || 'v27.0'}`;
-const GIO_DANG = 6; // giờ Việt Nam
+const GIO_DANG = [17, 10]; // giờ, phút Việt Nam: đăng bài cho ngày hôm sau
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 
 // Ngày giờ Việt Nam (UTC+7) bất kể máy chạy ở đâu
 export function ngayVN(now = new Date()) {
   const t = new Date(now.getTime() + 7 * 3600 * 1000);
-  return { d: t.getUTCDate(), m: t.getUTCMonth() + 1, y: t.getUTCFullYear(), h: t.getUTCHours() };
+  return { d: t.getUTCDate(), m: t.getUTCMonth() + 1, y: t.getUTCFullYear(), h: t.getUTCHours(), phut: t.getUTCMinutes() };
 }
+// Ngày cần đăng: ngày mai theo giờ Việt Nam
+export const ngayDang = (now = new Date()) => ngayVN(new Date(now.getTime() + 24 * 3600 * 1000));
 const khoa = ({ d, m, y }) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const daDang = () => (existsSync(DA_DANG) ? readFileSync(DA_DANG, 'utf8').split('\n').map((s) => s.trim()) : []);
 
 export function canDang(now = new Date()) {
   if ((process.env.TUVI_HANG_NGAY || '').trim() === 'tat') return false;
   const n = ngayVN(now);
-  return n.h >= GIO_DANG && !daDang().includes(khoa(n));
+  const denGio = n.h * 60 + n.phut >= GIO_DANG[0] * 60 + GIO_DANG[1];
+  return denGio && !daDang().includes(khoa(ngayDang(now)));
 }
 
 // Vẽ ảnh bằng Chromium (Playwright của thư mục tests) với đúng mã vẽ của app
@@ -83,7 +87,7 @@ async function dangAnh(png, noiDung) {
 async function main() {
   if (process.argv.includes('--kiem-tra')) { console.log(`can=${canDang() ? 1 : 0}`); return; }
   const chon = arg('--ngay');
-  const n = chon ? (([y, m, d]) => ({ d, m, y }))(chon.split('-').map(Number)) : ngayVN();
+  const n = chon ? (([y, m, d]) => ({ d, m, y }))(chon.split('-').map(Number)) : ngayDang();
   const noiDung = dailyPostText(n.d, n.m, n.y);
   const png = await veAnh(n);
   if (process.argv.includes('--thu')) {
@@ -94,7 +98,7 @@ async function main() {
     console.log(`✓ Chạy thử: đã tạo ${join(out, khoa(n))}.png và .txt (không đăng)`);
     return;
   }
-  if (!chon && !canDang()) { console.log('Hôm nay đã đăng hoặc chưa đến giờ.'); return; }
+  if (!chon && !canDang()) { console.log('Chưa đến 17:10 hoặc đã đăng bài ngày mai.'); return; }
   const id = await dangAnh(png, noiDung);
   await mkdir(TU_VI, { recursive: true });
   await appendFile(DA_DANG, `${khoa(n)}\n`);
