@@ -77,7 +77,7 @@ async function dangAnh(png, noiDung) {
   if (res.ok && (kq.post_id || kq.id)) return kq.post_id || kq.id;
   // Không đăng được ảnh → đăng chữ kèm liên kết app
   console.error(`! Không đăng được ảnh (${kq.error?.message || res.status}), đăng chữ thay thế`);
-  const body = new URLSearchParams({ message: noiDung, link: 'https://app.dvt-treebook.com', access_token: FB_PAGE_TOKEN });
+  const body = new URLSearchParams({ message: noiDung, link: 'https://app.dvt-treebook.com/tu-vi/', access_token: FB_PAGE_TOKEN });
   const r2 = await fetch(`${GRAPH}/${FB_PAGE_ID}/feed`, { method: 'POST', body });
   const k2 = await r2.json().catch(() => ({}));
   if (!r2.ok || !k2.id) throw new Error(`Facebook từ chối: ${k2.error?.message || r2.status}`);
