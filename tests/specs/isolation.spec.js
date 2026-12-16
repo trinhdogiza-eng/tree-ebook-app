@@ -5,6 +5,9 @@ const fs = require('fs');
 const path = require('path');
 // Các thử nghiệm đọc to trên web đã tắt mặc định → bật lại để kiểm thử
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('treeExperiments', '1')); });
+// App tự tải lại trang khi service worker vừa nhận quyền (để cô lập) → trùng lúc với page.goto bên dưới thì Playwright
+// báo "navigation interrupted". Đánh dấu đã thử cô lập để app không tự tải lại; bài này tự mở lại trang.
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('isoTried', String(Date.now()))); });
 
 const ROOT = path.resolve(__dirname, '../..');
 const NM = path.join(__dirname, '../node_modules');

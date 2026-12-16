@@ -1,7 +1,7 @@
 // Service worker: lưu sẵn giao diện và thư viện để app mở được khi không có mạng.
-const CACHE = 'epub-reader-v98';
+const CACHE = 'epub-reader-v99';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/app.js', 'js/db.js', 'js/sync.js', 'js/cloud-config.js', 'js/pdf-reader.js', 'js/read-aloud.js', 'js/mobi-convert.js', 'js/picker.js', 'js/library-categories.js', 'js/telemetry.js', 'js/vieneu.js', 'js/typeset.js', 'js/audiobook.js', 'js/audiobook-maker.js', 'js/native-speech.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/db.js', 'js/sync.js', 'js/cloud-config.js', 'js/pdf-reader.js', 'js/read-aloud.js', 'js/mobi-convert.js', 'js/picker.js', 'js/library-categories.js', 'js/telemetry.js', 'js/vieneu.js', 'js/typeset.js', 'js/audiobook.js', 'js/audiobook-maker.js', 'js/native-speech.js', 'js/tu-vi.js',
   'fonts/literata/literata-latin-400-normal.woff2', 'fonts/literata/literata-latin-400-italic.woff2', 'fonts/literata/literata-latin-700-normal.woff2', 'fonts/literata/literata-latin-700-italic.woff2',
   'fonts/literata/literata-vietnamese-400-normal.woff2', 'fonts/literata/literata-vietnamese-400-italic.woff2', 'fonts/literata/literata-vietnamese-700-normal.woff2', 'fonts/literata/literata-vietnamese-700-italic.woff2',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-64.png',

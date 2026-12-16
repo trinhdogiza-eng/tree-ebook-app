@@ -18,10 +18,11 @@ import {
 import { AudiobookSpeaker, findAudiobook, chapterOf, folderIdFrom, clearAll as abClearAll, saveLocalChapter, pruneLocal } from './audiobook.js';
 import { AudiobookMaker } from './audiobook-maker.js';
 import { NativeSpeaker, nativeTts, nativeVoices, nativeHold } from './native-speech.js';
+import { initTuVi } from './tu-vi.js';
 
 /* global ePub */
-const APP_VERSION = '2.45';
-const APP_BUILD = 98; // phải trùng số trong CACHE của sw.js ('epub-reader-v98') — tăng mỗi lần phát hành
+const APP_VERSION = '2.46';
+const APP_BUILD = 99; // phải trùng số trong CACHE của sw.js ('epub-reader-v99') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -820,20 +821,27 @@ function renderCloudItems(items, have) {
   }
   probeVisibleKindle(items);
 }
-/* ----- Dock: Trang chủ / Google Drive / Thêm sách / Thiết bị khác ----- */
+/* ----- Dock: Trang chủ / Google Drive / Thêm sách / Thiết bị khác / Tử vi ----- */
 let libTab = 'home';
+let tuvi = null; // mục Tử vi: dựng lần đầu khi mở
 function setLibTab(tab) {
   libTab = tab;
   $('library').classList.toggle('tab-remote', tab === 'remote');
-  $('dockHome').toggleAttribute('aria-current', tab === 'home');
-  $('dockRemote').toggleAttribute('aria-current', tab === 'remote');
-  if (tab === 'home') $('dockHome').setAttribute('aria-current', 'page');
-  if (tab === 'remote') $('dockRemote').setAttribute('aria-current', 'page');
+  $('library').classList.toggle('tab-tuvi', tab === 'tuvi');
+  for (const [id, t] of [['dockHome', 'home'], ['dockRemote', 'remote'], ['dockTuvi', 'tuvi']]) {
+    if (tab === t) $(id).setAttribute('aria-current', 'page'); else $(id).removeAttribute('aria-current');
+  }
+  $('tuviSection').hidden = tab !== 'tuvi';
+  if (tab === 'tuvi') {
+    if (!tuvi) tuvi = initTuVi($('tuviSection'), { toast, track });
+    tuvi.show();
+  }
   document.querySelector('#library .lib-main').scrollTop = 0;
   renderLibrary();
 }
 $('dockHome').onclick = () => setLibTab('home');
 $('dockRemote').onclick = () => setLibTab('remote');
+$('dockTuvi').onclick = () => setLibTab('tuvi');
 
 $('btnCloud').onclick = async () => {
   const u = sync.currentUser();
