@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Xem tuổi, số điện thoại, biển số xe đẹp theo phong thủy | Tree Ebook</title>
+  <meta name="description" content="Xem tuổi, mệnh ngũ hành, hướng nhà hợp tuổi; chấm điểm số điện thoại và biển số xe theo quẻ Kinh Dịch, số nút, ngũ hành. Miễn phí, không cần đăng ký.">
+  <meta name="theme-color" content="#8f2d1f">
+  <meta property="og:title" content="Xem tuổi, số điện thoại, biển số xe đẹp | Tree Ebook">
+  <meta property="og:description" content="Chấm điểm số điện thoại, biển số xe theo tuổi. Xem mệnh, hướng nhà hợp tuổi.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="../icons/icon-192.png?v=3" type="image/png">
+  <link rel="stylesheet" href="tu-vi.css">
+</head>
+<body>
+  <header class="top">
+    <a class="back" href="../" title="Về Tree Ebook">Tree Ebook</a>
+    <h1>Tử vi &amp; số đẹp</h1>
+    <p class="sub">Xem tuổi, hướng nhà, chấm điểm số điện thoại và biển số xe theo tuổi của bạn</p>
+  </header>
+
+  <main>
+    <section class="card profile">
+      <h2>Thông tin của bạn</h2>
+      <div class="row">
+        <label>Ngày sinh (dương lịch)
+          <input id="ngay-sinh" type="date" min="1900-01-01" max="2100-12-31">
+        </label>
+        <fieldset class="gender">
+          <legend>Giới tính</legend>
+          <label><input type="radio" name="gt" value="nam" checked> Nam</label>
+          <label><input type="radio" name="gt" value="nu"> Nữ</label>
+        </fieldset>
+      </div>
+      <p class="hint">Ngày sinh để tính mệnh theo năm âm lịch (người sinh trước Tết thuộc tuổi năm trước). Không nhập vẫn chấm điểm số được, chỉ bỏ phần hợp mệnh. Thông tin chỉ lưu trên máy bạn.</p>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="tuoi" aria-selected="true">Tuổi &amp; hướng nhà</button>
+      <button role="tab" data-tab="sdt">Số điện thoại</button>
+      <button role="tab" data-tab="bien">Biển số xe</button>
+    </nav>
+
+    <section class="panel" id="tab-tuoi">
+      <div id="kq-tuoi" class="result"><p class="empty">Nhập ngày sinh ở trên để xem tuổi, mệnh, màu hợp và hướng nhà tốt.</p></div>
+    </section>
+
+    <section class="panel" id="tab-sdt" hidden>
+      <form class="card ask" id="form-sdt">
+        <label>Số điện thoại
+          <input id="sdt" type="tel" inputmode="tel" placeholder="Ví dụ 0912 345 678" autocomplete="off">
+        </label>
+        <button type="submit">Chấm điểm</button>
+      </form>
+      <div id="kq-sdt" class="result"></div>
+    </section>
+
+    <section class="panel" id="tab-bien" hidden>
+      <form class="card ask" id="form-bien">
+        <label>Biển số xe
+          <input id="bien" type="text" placeholder="Ví dụ 51G-688.88 hoặc 59-X1 123.45" autocomplete="off" autocapitalize="characters">
+        </label>
+        <button type="submit">Chấm điểm</button>
+      </form>
+      <div id="kq-bien" class="result"></div>
+    </section>
+
+    <p class="note">Kết quả tính theo các quy tắc phổ thông (lịch âm, ngũ hành nạp âm, Bát trạch, quẻ Mai Hoa Dịch số, số nút) và chỉ mang tính <b>tham khảo, giải trí</b>. Trang không lưu hay gửi số của bạn đi đâu.</p>
+  </main>
+
+  <footer>
+    <a href="../">Đọc sách trên Tree Ebook</a>
+  </footer>
+
+  <script type="module" src="giao-dien.js"></script>
+</body>
+</html>
