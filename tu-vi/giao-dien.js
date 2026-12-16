@@ -253,6 +253,37 @@ function moTab(ten) {
   if (ten === 'laso' && !laSoDaMo) { laSoDaMo = true; veLaSo(); }
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === ten)));
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${ten}`; });
+  document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', b.dataset.go === ten));
+}
+
+// Vòng 12 địa chi và bát quái ở đầu trang
+function veVong() {
+  const CHI = ['Tý', 'Sửu', 'Dần', 'Mão', 'Thìn', 'Tỵ', 'Ngọ', 'Mùi', 'Thân', 'Dậu', 'Tuất', 'Hợi'];
+  const QUAI = ['☰', '☴', '☵', '☶', '☷', '☳', '☲', '☱'];
+  const R = 150;
+  const diem = (r, g) => [R + r * Math.sin(g), R - r * Math.cos(g)];
+  let chi = '', vach = '', quai = '';
+  CHI.forEach((c, i) => {
+    const g = (i * 30) * Math.PI / 180;
+    const [x, y] = diem(124, g);
+    chi += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" transform="rotate(${i * 30} ${x.toFixed(1)} ${y.toFixed(1)})">${c}</text>`;
+    const [x1, y1] = diem(108, g + Math.PI / 12); const [x2, y2] = diem(142, g + Math.PI / 12);
+    vach += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`;
+  });
+  QUAI.forEach((q, i) => {
+    const [x, y] = diem(84, i * Math.PI / 4);
+    quai += `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}">${q}</text>`;
+  });
+  $('#vong').innerHTML = `<svg viewBox="0 0 300 300" role="presentation">
+    <g class="v-ngoai"><circle cx="150" cy="150" r="146"/><circle cx="150" cy="150" r="108"/>${vach}<g class="v-chi">${chi}</g></g>
+    <g class="v-trong"><circle cx="150" cy="150" r="100" class="v-mo"/><g class="v-quai">${quai}</g></g>
+    <circle cx="150" cy="150" r="60" class="v-nen"/>
+    <g class="v-am-duong" transform="translate(150 150)">
+      <circle r="44" class="v-trang"/>
+      <path d="M0-44a44 44 0 0 1 0 88a22 22 0 0 1 0-44a22 22 0 0 0 0-44z" class="v-den"/>
+      <circle cy="-22" r="7" class="v-den"/><circle cy="22" r="7" class="v-trang"/>
+    </g>
+  </svg>`;
 }
 
 function capNhatTatCa() {
@@ -284,6 +315,14 @@ $('#form-sdt').addEventListener('submit', (e) => { e.preventDefault(); $('#sdt')
 $('#form-xongdat').addEventListener('submit', (e) => { e.preventDefault(); $('#khach').blur(); xemKhach(); });
 $('#form-laso').addEventListener('submit', (e) => { e.preventDefault(); luu(); laSoDaMo = true; veLaSo(); });
 $('#form-bien').addEventListener('submit', (e) => { e.preventDefault(); $('#bien').blur(); chamSo('bien'); });
+
+document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
+  moTab(b.dataset.go);
+  const dich = ngaySinh.value ? document.querySelector('.tabs') : document.querySelector('.profile');
+  dich.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!ngaySinh.value) setTimeout(() => ngaySinh.focus({ preventScroll: true }), 400);
+}));
+veVong();
 
 capNhatTatCa();
 moTab(q.get('sdt') ? 'sdt' : q.get('bien') ? 'bien' : ['xongdat', 'tuoi', 'laso'].includes(q.get('xem')) ? q.get('xem') : 'tuoi');
