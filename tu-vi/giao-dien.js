@@ -2,6 +2,9 @@
 import { xemTuoi, chuanHoaSdt, chamSdt, tachBienSo, chamBienSo } from './tinh.js';
 import { chamXongDat, goiYXongDat, ngayTet, thongTinNam } from './xong-dat.js';
 import { solarToLunar } from './lich-am.js';
+import { taiIztro, lapLaSo, GIO } from './la-so.js';
+import { luanLaSo } from './la-so-luan.js';
+import { veLuoi, veLuan } from './la-so-ve.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -199,6 +202,26 @@ function xemKhach() {
     <p class="hint">Người sinh tháng 1, đầu tháng 2 dương lịch (trước Tết) thì tính theo năm trước. Ví dụ sinh 20/1/1990 là tuổi Kỷ Tỵ 1989.</p>`;
 }
 
+// ---------- Lá số ----------
+let laSoDaMo = false;
+async function veLaSo() {
+  const box = $('#kq-laso');
+  const v = ngaySinh.value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) { box.innerHTML = '<p class="empty">Nhập ngày sinh ở trên rồi bấm Lập lá số.</p>'; return; }
+  const [y, m, d] = v.split('-').map(Number);
+  const gio = Number($('#gio-sinh').value);
+  const namXem = Number($('#nam-xem').value) || namTetToi();
+  box.innerHTML = '<p class="empty">Đang an sao…</p>';
+  try {
+    const iztro = await taiIztro();
+    const ls = lapLaSo(iztro, { d, m, y, gio, nam: gioiTinh() === 'nam', namXem });
+    const L = luanLaSo(ls, xemTuoi(d, m, y, gioiTinh()));
+    box.innerHTML = veLuoi(ls, L.tongQuan) + veLuan(ls, L);
+  } catch (e) {
+    box.innerHTML = `<p class="error">${esc(e.message || e)}</p>`;
+  }
+}
+
 // ---------- Chia sẻ, lưu, đường dẫn ----------
 function duongDan(loai) {
   const u = new URL(location.href.split('?')[0].split('#')[0]);
@@ -206,6 +229,7 @@ function duongDan(loai) {
   if (loai === 'sdt' && $('#sdt').value) u.searchParams.set('sdt', chuanHoaSdt($('#sdt').value));
   if (loai === 'bien' && $('#bien').value) u.searchParams.set('bien', $('#bien').value.trim());
   if (loai === 'tuoi') u.searchParams.set('xem', 'tuoi');
+  if (loai === 'laso') { u.searchParams.set('xem', 'laso'); u.searchParams.set('gio', $('#gio-sinh').value); }
   return u.toString();
 }
 
@@ -222,15 +246,17 @@ async function chiaSe(loai) {
 }
 
 function luu() {
-  try { localStorage.setItem(KEY, JSON.stringify({ ns: ngaySinh.value, gt: gioiTinh() })); } catch { /* chế độ riêng tư */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ns: ngaySinh.value, gt: gioiTinh(), gio: $('#gio-sinh').value })); } catch { /* chế độ riêng tư */ }
 }
 
 function moTab(ten) {
+  if (ten === 'laso' && !laSoDaMo) { laSoDaMo = true; veLaSo(); }
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === ten)));
   document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.id !== `tab-${ten}`; });
 }
 
 function capNhatTatCa() {
+  if (laSoDaMo) veLaSo();
   veTuoi();
   veXongDat();
   xemKhach();
@@ -245,6 +271,9 @@ try { hoSo = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* bỏ qu
 ngaySinh.value = q.get('ns') || hoSo.ns || '';
 const gt = q.get('gt') || hoSo.gt;
 if (gt === 'nu' || gt === 'nam') document.querySelector(`input[name="gt"][value="${gt}"]`).checked = true;
+$('#gio-sinh').innerHTML = GIO.map((g, i) => `<option value="${i}">Giờ ${g}</option>`).join('');
+$('#gio-sinh').value = q.get('gio') || hoSo.gio || '0';
+$('#nam-xem').value = namTetToi();
 if (q.get('sdt')) $('#sdt').value = q.get('sdt');
 if (q.get('bien')) $('#bien').value = q.get('bien');
 
@@ -253,7 +282,8 @@ ngaySinh.addEventListener('change', () => { luu(); capNhatTatCa(); });
 document.querySelectorAll('input[name="gt"]').forEach((r) => r.addEventListener('change', () => { luu(); capNhatTatCa(); }));
 $('#form-sdt').addEventListener('submit', (e) => { e.preventDefault(); $('#sdt').blur(); chamSo('sdt'); });
 $('#form-xongdat').addEventListener('submit', (e) => { e.preventDefault(); $('#khach').blur(); xemKhach(); });
+$('#form-laso').addEventListener('submit', (e) => { e.preventDefault(); luu(); laSoDaMo = true; veLaSo(); });
 $('#form-bien').addEventListener('submit', (e) => { e.preventDefault(); $('#bien').blur(); chamSo('bien'); });
 
 capNhatTatCa();
-moTab(q.get('sdt') ? 'sdt' : q.get('bien') ? 'bien' : ['xongdat', 'tuoi'].includes(q.get('xem')) ? q.get('xem') : 'tuoi');
+moTab(q.get('sdt') ? 'sdt' : q.get('bien') ? 'bien' : ['xongdat', 'tuoi', 'laso'].includes(q.get('xem')) ? q.get('xem') : 'tuoi');

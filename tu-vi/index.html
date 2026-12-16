@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Xem tuổi, số điện thoại, biển số xe đẹp theo phong thủy | Tree Ebook</title>
-  <meta name="description" content="Xem tuổi xông đất Tết hợp gia chủ, mệnh ngũ hành, hướng nhà hợp tuổi; chấm điểm số điện thoại và biển số xe theo quẻ Kinh Dịch, số nút, ngũ hành. Miễn phí, không cần đăng ký.">
+  <title>Lá số tử vi, xem tuổi, xông đất, số điện thoại, biển số xe đẹp | Tree Ebook</title>
+  <meta name="description" content="Lập lá số tử vi có luận giải 12 cung, đại vận, vận năm. Xem tuổi xông đất Tết hợp gia chủ, mệnh ngũ hành, hướng nhà hợp tuổi; chấm điểm số điện thoại và biển số xe theo quẻ Kinh Dịch, số nút, ngũ hành. Miễn phí, không cần đăng ký.">
   <meta name="theme-color" content="#8f2d1f">
   <meta property="og:title" content="Xem tuổi, số điện thoại, biển số xe đẹp | Tree Ebook">
   <meta property="og:description" content="Chấm điểm số điện thoại, biển số xe theo tuổi. Xem mệnh, hướng nhà hợp tuổi.">
@@ -16,7 +16,7 @@
   <header class="top">
     <a class="back" href="../" title="Về Tree Ebook">Tree Ebook</a>
     <h1>Tử vi &amp; số đẹp</h1>
-    <p class="sub">Xem tuổi, hướng nhà, chọn tuổi xông đất, chấm điểm số điện thoại và biển số xe theo tuổi của bạn</p>
+    <p class="sub">Lập lá số tử vi, xem tuổi, hướng nhà, chọn tuổi xông đất, chấm điểm số điện thoại và biển số xe theo tuổi của bạn</p>
   </header>
 
   <main>
@@ -36,11 +36,26 @@
     </section>
 
     <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="laso">Lá số tử vi</button>
       <button role="tab" data-tab="tuoi" aria-selected="true">Tuổi &amp; hướng nhà</button>
       <button role="tab" data-tab="sdt">Số điện thoại</button>
       <button role="tab" data-tab="bien">Biển số xe</button>
       <button role="tab" data-tab="xongdat">Xông đất</button>
     </nav>
+
+    <section class="panel" id="tab-laso" hidden>
+      <form class="card ask" id="form-laso">
+        <label>Giờ sinh
+          <select id="gio-sinh"></select>
+        </label>
+        <label class="nam-xem">Năm xem
+          <input id="nam-xem" type="number" inputmode="numeric" min="1900" max="2100">
+        </label>
+        <button type="submit">Lập lá số</button>
+      </form>
+      <p class="hint">Dùng ngày sinh và giới tính ở trên. Sinh từ 23h đến 24h thì chọn giờ Tý và nhập ngày hôm sau.</p>
+      <div id="kq-laso" class="result"></div>
+    </section>
 
     <section class="panel" id="tab-tuoi">
       <div id="kq-tuoi" class="result"><p class="empty">Nhập ngày sinh ở trên để xem tuổi, mệnh, màu hợp và hướng nhà tốt.</p></div>
