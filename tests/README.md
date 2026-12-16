@@ -19,6 +19,6 @@ npx playwright test -g "lật"      # chỉ chạy bài có chữ "lật"
 - Lõi xếp chữ tiếng Việt (`js/typeset.js`): mọi đoạn được xếp, chữ giữ nguyên, không để dấu câu/gạch thoại/ngoặc sai chỗ, tránh dòng cuối 1 chữ.
 - Trước khi phát hành: `APP_BUILD` (js/app.js) trùng `CACHE` (sw.js), mọi tệp cần cho chế độ ngoại tuyến đều có.
 - Nhật ký lỗi ghi lại lỗi và xoá token, email.
-- Trang Tử vi & số đẹp (`tu-vi/`): âm lịch, can chi, mệnh, cung Bát trạch đúng các mốc đã biết; chấm điểm số điện thoại, biển số không lỗi.
+- Trang Tử vi & số đẹp (`tu-vi/`, kiểm thử `so-dep.spec.js`): âm lịch, can chi, mệnh, cung Bát trạch đúng các mốc đã biết; chấm điểm số điện thoại, biển số không lỗi.
 
 GitHub Actions chạy bộ này cho mỗi PR (`.github/workflows/kiem-thu.yml`).
