@@ -68,3 +68,23 @@ test('xông đất: Tết 2027, gợi ý tuổi, kiểm tra một người', asy
   await expect(page.locator('#kq-khach .grade')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('lá số tử vi: an sao đúng mốc đã biết, có luận giải, không lỗi', async ({ page }) => {
+  const errors = await serveApp(page);
+  await page.goto('/tu-vi/index.html?ns=1987-05-08&gt=nam&gio=3&xem=laso');
+  await expect(page.locator('.ls-grid .ls-o')).toHaveCount(12);
+  const menh = page.locator('.ls-o.menh');
+  await expect(menh).toContainText('THIÊN CƠ');
+  await expect(menh).toContainText('THÁI ÂM');
+  await expect(menh).toContainText('Triệt');
+  // Hỏa Tinh theo sách Việt (âm nam, năm Mão, giờ Mão) ở Ngọ; Linh Tinh ở Sửu
+  await expect(page.locator('.ls-o', { hasText: 'QUAN LỘC' })).toContainText('Hỏa Tinh');
+  await expect(page.locator('.ls-o', { hasText: 'HUYNH ĐỆ' })).toContainText('Linh Tinh');
+  await expect(page.locator('.ls-giua')).toContainText('Kim Tứ Cục');
+  await expect(page.locator('.ls-giua')).toContainText('Văn Khúc');
+  await expect(page.locator('.ls-cc')).toContainText('Cơ Nguyệt Đồng Lương');
+  await expect(page.locator('.ls-cung')).toHaveCount(12);
+  await expect(page.locator('.ls-dvl li.cur')).toContainText('34–43');
+  await expect(page.locator('.ls-nam')).toContainText('Nô Bộc');
+  expect(errors).toEqual([]);
+});

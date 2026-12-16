@@ -11,6 +11,7 @@
     "@playwright/test": "1.63.0",
     "epubjs": "0.3.93",
     "fflate": "0.8.2",
+    "iztro": "2.7.1",
     "jszip": "3.10.1",
     "onnxruntime-web": "^1.27.0",
     "pdfjs-dist": "4.4.168"

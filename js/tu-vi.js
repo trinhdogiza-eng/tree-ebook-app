@@ -430,7 +430,7 @@ export function initTuVi(root, opts = {}) {
     </div>
     <a class="tv-sodep" href="tu-vi/" id="tvSoDep">
       <span class="tv-sodep-icon" aria-hidden="true">🔢</span>
-      <span><b>Xông đất, số đẹp &amp; hướng nhà</b><small>Chọn tuổi xông đất Tết, chấm điểm số điện thoại, biển số xe, xem hướng nhà hợp mệnh</small></span>
+      <span><b>Lá số, xông đất, số đẹp</b><small>Lập lá số tử vi có luận giải, chọn tuổi xông đất Tết, chấm điểm số điện thoại, biển số xe</small></span>
       <span class="tv-sodep-go" aria-hidden="true">›</span>
     </a>
     <div class="tv-pane" data-mode="ngay">

@@ -22,7 +22,7 @@ import { initTuVi } from './tu-vi.js';
 
 /* global ePub */
 const APP_VERSION = '2.46';
-const APP_BUILD = 101; // phải trùng số trong CACHE của sw.js ('epub-reader-v101') — tăng mỗi lần phát hành
+const APP_BUILD = 102; // phải trùng số trong CACHE của sw.js ('epub-reader-v102') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
