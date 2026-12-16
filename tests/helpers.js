@@ -32,6 +32,9 @@ async function serveApp(page) {
       const m = /^\/npm\/((?:@[^/]+\/)?[^@/]+)@[^/]+\/(.*)$/.exec(url.pathname);
       if (m) return route.fulfill(fileResponse(path.join(NM, m[1], m[2])));
     }
+    // Font chữ Google (trang Tử vi): trả về rỗng, trang dùng font dự phòng
+    if (url.hostname === 'fonts.googleapis.com') return route.fulfill({ status: 200, contentType: 'text/css', body: '' });
+    if (url.hostname === 'fonts.gstatic.com') return route.fulfill({ status: 204, body: '' });
     // Google, Microsoft, foliate-js… : không cần cho các luồng được kiểm thử
     return route.abort();
   });

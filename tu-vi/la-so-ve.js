@@ -43,6 +43,7 @@ export function veLuoi(ls, tq) {
       </table>
       <p class="ls-legend">M miếu · V vượng · Đ đắc · L lợi · B bình · H hãm<br>
       <em class="loc">Lộc</em> <em class="quyen">Quyền</em> <em class="khoa">Khoa</em> <em class="ky">Kỵ</em> · số góc phải: tuổi bắt đầu đại vận</p>
+      <p class="ls-ky">Tử Vi Lý Số · Đỗ Trình · app.dvt-treebook.com/tu-vi</p>
     </div>
   </div></div>`;
 }
