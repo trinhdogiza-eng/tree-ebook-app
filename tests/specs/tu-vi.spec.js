@@ -18,6 +18,7 @@ test.describe('tử vi', () => {
         napAm1990: T.napAm(6, 6).name,
         cungNam1990: T.cungPhi(1990, true).name,
         cungNu1990: T.cungPhi(1990, false).name,
+        post: T.dailyPostText(17, 12, 2026),
         same: JSON.stringify(T.dailyFortune(3, 16, 12, 2026)) === JSON.stringify(T.dailyFortune(3, 16, 12, 2026)),
       };
     });
@@ -29,6 +30,8 @@ test.describe('tử vi', () => {
     expect(r.napAm1990).toBe('Lộ Bàng Thổ');
     expect(r.cungNam1990).toBe('Khảm');
     expect(r.cungNu1990).toBe('Cấn');
+    expect(r.post.match(/Tuổi /g)).toHaveLength(12);
+    expect(r.post).toContain('9/11 năm Bính Ngọ');
     expect(r.same).toBe(true); // cùng ngày cùng tuổi → luôn cùng kết quả
   });
 

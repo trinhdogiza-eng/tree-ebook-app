@@ -46,7 +46,9 @@ async function dangLenPage({ noiDung, lienKet }) {
 }
 
 async function main() {
-  const tep = (await readdir(CHO_DANG)).filter(t => t.endsWith('.md')).sort();
+  // Đăng hết bài thì git không giữ thư mục trống → coi như không có bài chờ
+  const tep = (await readdir(CHO_DANG).catch((e) => { if (e.code === 'ENOENT') return []; throw e; }))
+    .filter(t => t.endsWith('.md')).sort();
   const bayGio = new Date();
   let loi = 0;
   for (const ten of tep) {

@@ -374,7 +374,7 @@ function cardHtml(f, big = false) {
 }
 
 /* ----- Vẽ thẻ thành ảnh (để lưu/chia sẻ) ----- */
-function drawCardImage(f) {
+export function drawCardImage(f) {
   const W = 1080, H = 1350;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
@@ -408,6 +408,72 @@ function drawCardImage(f) {
   g.fillText(`CON SỐ MAY MẮN: ${f.lucky.join(', ')}`, W / 2, 1225);
   g.fillStyle = 'rgba(255,243,214,.55)'; g.font = '500 28px -apple-system,"Segoe UI",Roboto,Arial,sans-serif';
   g.fillText('Tree Ebook · Tử vi hằng ngày · mang tính tham khảo', W / 2, 1278);
+  return c;
+}
+
+/* ----- Bài đăng hằng ngày (Facebook): chữ + ảnh tổng hợp 12 con giáp ----- */
+const STAR_TXT = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+export function dailyPostText(d, m, y, link = 'app.dvt-treebook.com') {
+  const info = dayInfo(d, m, y);
+  const lines = [
+    `🔮 TỬ VI 12 CON GIÁP NGÀY ${fmtDate([d, m, y])}`,
+    `Âm lịch ${lunarText(info.lunar)} · ngày ${canChi(info.ngay.can, info.ngay.chi)}`,
+    `Giờ hoàng đạo: ${info.hoangDao.map((h) => `${CHI[h]} (${GIO[h]})`).join(', ')}`,
+    '',
+  ];
+  for (let chi = 0; chi < 12; chi++) {
+    const f = dailyFortune(chi, d, m, y);
+    const tt = f.summary.replace(/^Vận trình /, '');
+    lines.push(`${f.emoji} Tuổi ${f.name}: ${tt[0].toUpperCase()}${tt.slice(1)}`);
+    lines.push(`Sự nghiệp ${STAR_TXT(f.stars['su-nghiep'])} · Tài lộc ${STAR_TXT(f.stars['tai-loc'])}`);
+    lines.push(`Sức khỏe ${STAR_TXT(f.stars['suc-khoe'])} · Tình cảm ${STAR_TXT(f.stars['tinh-cam'])}`);
+    lines.push(`Con số may mắn: ${f.lucky.join(', ')}`, '');
+  }
+  lines.push(`👉 Xem lời khuyên chi tiết từng tuổi và tử vi theo ngày giờ sinh (mệnh, cung, sao chiếu mệnh năm nay) trong mục Tử vi của Tree Ebook: ${link}`);
+  lines.push('', 'Nội dung mang tính tham khảo, giải trí.', '#tuvi #tuvihangngay #12congiap #TreeEbook');
+  return lines.join('\n');
+}
+
+/** Ảnh 1080×1350: 12 con giáp trong 1 ngày (chạy trong trình duyệt) */
+export function drawDailyGridImage(d, m, y) {
+  const W = 1080, H = 1350, F = '-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+  const EF = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const bg = g.createRadialGradient(W / 2, H * 0.3, 80, W / 2, H * 0.5, H * 0.85);
+  bg.addColorStop(0, '#8e1a1f'); bg.addColorStop(1, '#330508');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const gold = '#f4cf72', cream = '#fff3d6';
+  g.strokeStyle = 'rgba(244,207,114,.55)'; g.lineWidth = 4; g.strokeRect(24, 24, W - 48, H - 48);
+  const info = dayInfo(d, m, y);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = gold; g.font = `800 60px ${F}`; g.fillText('TỬ VI 12 CON GIÁP', W / 2, 100);
+  g.fillStyle = cream; g.font = `700 40px ${F}`; g.fillText(`NGÀY ${fmtDate([d, m, y])}`, W / 2, 152);
+  g.fillStyle = 'rgba(255,243,214,.75)'; g.font = `500 28px ${F}`;
+  g.fillText(`Âm lịch ${lunarText(info.lunar)} · ngày ${canChi(info.ngay.can, info.ngay.chi)}`, W / 2, 194);
+  const cols = 3, cw = 324, ch = 248, gx = 18, gy = 12, x0 = (W - cols * cw - (cols - 1) * gx) / 2, y0 = 216;
+  const short = ['Sự nghiệp', 'Tài lộc', 'Sức khỏe', 'Tình cảm'];
+  for (let chi = 0; chi < 12; chi++) {
+    const f = dailyFortune(chi, d, m, y);
+    const x = x0 + (chi % cols) * (cw + gx), yy = y0 + INT(chi / cols) * (ch + gy);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.strokeStyle = 'rgba(244,207,114,.45)'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(x, yy, cw, ch, 18); g.fill(); g.stroke();
+    g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+    g.font = `46px ${EF}`; g.fillText(f.emoji, x + 16, yy + 40);
+    g.fillStyle = gold; g.font = `800 34px ${F}`; g.fillText(`TUỔI ${f.name.toUpperCase()}`, x + 76, yy + 30);
+    g.fillStyle = cream; g.font = `600 19px ${F}`; g.fillText(f.summary.replace(/^Vận trình /, '').toUpperCase(), x + 76, yy + 62);
+    MUC.forEach(({ key }, i) => {
+      const ry = yy + 100 + i * 33;
+      g.fillStyle = cream; g.font = `600 21px ${F}`; g.fillText(short[i], x + 18, ry);
+      g.font = `26px ${F}`;
+      for (let s = 0; s < 5; s++) { g.fillStyle = s < f.stars[key] ? '#ffd84a' : 'rgba(255,216,74,.22)'; g.fillText('★', x + 150 + s * 32, ry); }
+    });
+    g.fillStyle = gold; g.font = `700 21px ${F}`; g.fillText(`Số may mắn: ${f.lucky.join(', ')}`, x + 18, yy + ch - 22);
+  }
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.fillStyle = 'rgba(255,243,214,.6)'; g.font = `500 24px ${F}`;
+  g.fillText('Xem chi tiết: app.dvt-treebook.com → Tử vi · mang tính tham khảo', W / 2, H - 46);
   return c;
 }
 
