@@ -413,7 +413,7 @@ export function drawCardImage(f) {
 
 /* ----- Bài đăng hằng ngày (Facebook): chữ + ảnh tổng hợp 12 con giáp ----- */
 const STAR_TXT = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
-export function dailyPostText(d, m, y, link = 'app.dvt-treebook.com') {
+export function dailyPostText(d, m, y, link = 'https://app.dvt-treebook.com/tu-vi/') {
   const info = dayInfo(d, m, y);
   const lines = [
     `🔮 TỬ VI 12 CON GIÁP NGÀY ${fmtDate([d, m, y])}`,
@@ -473,7 +473,7 @@ export function drawDailyGridImage(d, m, y) {
   }
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.fillStyle = 'rgba(255,243,214,.6)'; g.font = `500 24px ${F}`;
-  g.fillText('Xem chi tiết: app.dvt-treebook.com → Tử vi · mang tính tham khảo', W / 2, H - 46);
+  g.fillText('Xem chi tiết: app.dvt-treebook.com/tu-vi · mang tính tham khảo', W / 2, H - 46);
   return c;
 }
 
