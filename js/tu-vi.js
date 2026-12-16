@@ -512,13 +512,22 @@ export function initTuVi(root, opts = {}) {
       if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: `Tử vi tuổi ${f.name}` }); return; }
     } catch (e) { if (e?.name === 'AbortError') return; }
     const url = URL.createObjectURL(file);
+    if (window.Capacitor) {
+      // App Android (WebView) không tải tệp blob về được → hiện ảnh to để chụp màn hình lưu lại
+      const ov = document.createElement('div');
+      ov.className = 'tv-overlay';
+      ov.innerHTML = `<img alt="Ảnh tử vi tuổi ${f.name}" src="${url}"><p>Chụp màn hình để lưu ảnh · chạm để đóng</p>`;
+      ov.onclick = () => { ov.remove(); URL.revokeObjectURL(url); };
+      document.body.appendChild(ov);
+      return;
+    }
     const a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 30000);
     say(`Đã lưu ảnh “${name}”`);
   }
 
-  function renderPersonal(p) {
+  function renderPersonal(p, scroll = true) {
     const box = q('#tvResult');
     const r = personalReading(p, ymdOf(new Date()));
     if (r.error) { box.innerHTML = `<p class="tv-err">${esc(r.error)}</p>`; return; }
@@ -567,7 +576,7 @@ export function initTuVi(root, opts = {}) {
         <h4>Vận trình hôm nay ${fmtDate(t.info.solar)}</h4>
         <div class="tv-card big inline">${cardHtml(t, true)}</div>
       </section>`;
-    box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (scroll) box.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
 
   const readForm = () => ({
@@ -599,7 +608,7 @@ export function initTuVi(root, opts = {}) {
     for (const b of root.querySelectorAll('.tv-tabs [data-mode]')) { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-selected', b.dataset.mode === m); }
     for (const p of root.querySelectorAll('.tv-pane')) p.hidden = p.dataset.mode !== m;
     if (m === 'ca-nhan' && !q('#tvResult').innerHTML) {
-      try { const p = JSON.parse(localStorage.getItem(K_PROFILE) || 'null'); if (p) renderPersonal(p); } catch { /* bỏ qua */ }
+      try { const p = JSON.parse(localStorage.getItem(K_PROFILE) || 'null'); if (p) renderPersonal(p, false); } catch { /* bỏ qua */ }
     }
   };
   for (const b of root.querySelectorAll('.tv-tabs [data-mode]')) b.onclick = () => setMode(b.dataset.mode);
@@ -610,7 +619,7 @@ export function initTuVi(root, opts = {}) {
     if (root.hidden || root.offsetParent === null) return;
     if (shownKey !== `${fmtDate(ymdOf(new Date()))}|${offset}`) {
       renderDaily();
-      if (mode === 'ca-nhan' && q('#tvResult').innerHTML) renderPersonal(readForm());
+      if (mode === 'ca-nhan' && q('#tvResult').innerHTML) renderPersonal(readForm(), false);
     }
   };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshIfNewDay(); });
