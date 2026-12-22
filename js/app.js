@@ -22,7 +22,7 @@ import { initTuVi } from './tu-vi.js';
 
 /* global ePub */
 const APP_VERSION = '2.46';
-const APP_BUILD = 104; // phải trùng số trong CACHE của sw.js ('epub-reader-v104') — tăng mỗi lần phát hành
+const APP_BUILD = 105; // phải trùng số trong CACHE của sw.js ('epub-reader-v105') — tăng mỗi lần phát hành
 const $ = (id) => document.getElementById(id);
 initTelemetry({ version: APP_VERSION, build: APP_BUILD, sentryDsn: cloudConfig.sentryDsn, goatcounterCode: cloudConfig.goatcounterCode });
 // iPhone/iPad mở từ màn hình chính, chế độ toàn màn hình (black-translucent): iOS báo vùng hiển thị (innerHeight)
@@ -2329,7 +2329,6 @@ function curlLayer() {
 // Chụp 2 thanh trên/dưới (tên chương, vạch tiến độ) vào trang giấy để chúng lật cùng trang
 function curlBars(layer) {
   const show = !$('reader').classList.contains('immersive');
-  const sysbar = $('reader').querySelector(':scope > .sysbar'); // đồng hồ + pin (Android toàn màn hình): luôn lật theo trang
   for (const host of layer.querySelectorAll('.cp-bars')) {
     host.replaceChildren();
     if (show) {
@@ -2342,7 +2341,6 @@ function curlBars(layer) {
         host.appendChild(cl);
       }
     }
-    if (sysbar) host.appendChild(sysbar.cloneNode(true)); // sau cùng → nằm trên thanh tiêu đề (như ngoài thật)
   }
 }
 // Lấy (hoặc dựng nền) bản sao cho chương chứa vị trí cuộn `scroll`; trả về null nếu chưa sẵn sàng
@@ -3759,54 +3757,6 @@ $('statsClose').onclick = () => $('statsDialog').close();
 $('justifyMode').onchange = (e) => changeSetting({ justify: e.target.value === 'on' });
 $('typesetMode').onchange = (e) => changeSetting({ typeset: e.target.value === 'on' });
 $('paraStyle').onchange = (e) => changeSetting({ paraStyle: e.target.value });
-/* ----- Android toàn màn hình: thanh trạng thái của máy bị ẩn → app tự hiện đồng hồ + % pin ở mép trên ----- */
-// (trình duyệt không cho app web đọc sóng điện thoại / wifi, nên chỉ có giờ và pin)
-const wantSysbar = () => (/Android/i.test(navigator.userAgent) && matchMedia('(display-mode: fullscreen)').matches)
-  || (location.hostname === 'localhost' && lsGet('forceSysbar', false)); // thử trên máy
-let sysBattery = null;
-function renderSysbar() {
-  const d = new Date();
-  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const lv = sysBattery ? Math.round(sysBattery.level * 100) : null;
-  const bat = lv == null ? '' : `${sysBattery.charging ? '⚡' : ''}${lv}%<i class="sb-cell"><b style="width:${lv}%"></b></i>`;
-  document.querySelectorAll('.sysbar').forEach((el) => {
-    el.querySelector('.sb-time').textContent = time;
-    const b = el.querySelector('.sb-bat');
-    b.innerHTML = bat;
-    b.classList.toggle('low', lv != null && lv <= 20 && !sysBattery.charging);
-  });
-}
-function setupSysbar() {
-  const on = wantSysbar();
-  document.body.classList.toggle('has-sysbar', on);
-  if (!on) return;
-  for (const host of [$('library'), $('reader')]) {
-    if (host.querySelector(':scope > .sysbar')) continue;
-    const el = document.createElement('div');
-    el.className = 'sysbar';
-    el.setAttribute('aria-hidden', 'true');
-    el.innerHTML = '<span class="sb-time"></span><span class="sb-bat"></span>';
-    host.appendChild(el);
-  }
-  renderSysbar();
-  if (!setupSysbar.ticking) { // cập nhật đúng lúc sang phút mới
-    setupSysbar.ticking = true;
-    const tick = () => { renderSysbar(); setTimeout(tick, 60000 - (Date.now() % 60000) + 50); };
-    setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
-  }
-  if (!sysBattery && navigator.getBattery) {
-    navigator.getBattery().then((b) => {
-      sysBattery = b;
-      b.addEventListener('levelchange', renderSysbar);
-      b.addEventListener('chargingchange', renderSysbar);
-      renderSysbar();
-    }).catch(() => {});
-  }
-}
-setupSysbar();
-matchMedia('(display-mode: fullscreen)').addEventListener?.('change', setupSysbar);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('has-sysbar')) renderSysbar(); });
-
 // Số đo màn hình thật (để sửa lỗi toàn màn hình trên từng loại máy): hiện ở dòng cuối menu Aa
 function showScreenInfo() {
   try {
