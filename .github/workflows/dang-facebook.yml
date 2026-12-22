@@ -1,5 +1,6 @@
 # Mỗi giờ đăng các bài đã duyệt (đã nằm trong facebook/bai-dang/ trên main) đến giờ lên Page Facebook.
-# Mỗi ngày lúc 17:10 giờ Việt Nam đăng bài tử vi 12 con giáp cho ngày hôm sau (facebook/tu-vi-hang-ngay.mjs).
+# Mỗi ngày từ 13:00 giờ Việt Nam đăng bài tử vi 12 con giáp cho ngày hôm sau (facebook/tu-vi-hang-ngay.mjs).
+# Lịch của GitHub hay trễ hoặc bỏ lượt → chạy nhiều lượt từ 13h đến 16h40, lượt nào đến trước thì đăng, lượt sau bỏ qua.
 # Tắt bài tử vi: đặt biến TUVI_HANG_NGAY = tat (Settings → Secrets and variables → Actions → Variables).
 # Cần secret FB_PAGE_TOKEN (mã Page Tree Ebook); FB_PAGE_ID mặc định là Page Tree Ebook (Settings → Secrets and variables → Actions).
 name: Đăng Facebook
@@ -7,7 +8,7 @@ name: Đăng Facebook
 on:
   schedule:
     - cron: '5 * * * *'
-    - cron: '10 10 * * *'   # 17:10 giờ Việt Nam: bài tử vi ngày mai
+    - cron: '0,20,40 6-9 * * *'   # 13:00–16:40 giờ Việt Nam: bài tử vi ngày mai
   workflow_dispatch:
 
 permissions:

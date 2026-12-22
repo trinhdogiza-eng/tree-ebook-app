@@ -39,7 +39,7 @@ App để ở chế độ phát triển (Development) là đủ, vì chỉ đăn
 
 ## Bài tử vi 12 con giáp hằng ngày
 
-Mỗi ngày lúc 17:10 giờ Việt Nam, GitHub tự đăng trước bài tử vi cho ngày hôm sau: ảnh tổng hợp 12 con giáp và nội dung chữ
+Mỗi ngày từ 13:00 giờ Việt Nam (chậm nhất trước 17h), GitHub tự đăng trước bài tử vi cho ngày hôm sau: ảnh tổng hợp 12 con giáp và nội dung chữ
 (sao sự nghiệp, tài lộc, sức khỏe, tình cảm, con số may mắn), tính đúng như mục Tử vi trong app.
 Không cần duyệt từng ngày. Ngày đã đăng được ghi trong `facebook/tu-vi/da-dang.txt`.
 
