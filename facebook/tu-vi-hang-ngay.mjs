@@ -1,6 +1,6 @@
 // Bài tử vi 12 con giáp hằng ngày lên Page Facebook: ảnh tổng hợp 12 tuổi + nội dung chữ.
-// Tính từ js/tu-vi.js (cùng kết quả với mục Tử vi trong app). Đăng trước 1 ngày: từ 17:10 giờ Việt Nam
-// đăng bài cho ngày hôm sau (17:10 ngày 16/12 → bài ngày 17/12).
+// Tính từ js/tu-vi.js (cùng kết quả với mục Tử vi trong app). Đăng trước 1 ngày: từ 13:00 giờ Việt Nam
+// đăng bài cho ngày hôm sau (13:00 ngày 16/12 → bài ngày 17/12), để bài luôn lên trước 17h dù GitHub chạy trễ.
 // Ngày đã đăng được ghi vào facebook/tu-vi/da-dang.txt (bot lưu lại lên main).
 //
 //   node facebook/tu-vi-hang-ngay.mjs --kiem-tra      in "can=1" nếu đến giờ đăng bài ngày mai (không cần trình duyệt)
@@ -20,7 +20,7 @@ const ROOT = join(THU_MUC, '..');
 const TU_VI = join(THU_MUC, 'tu-vi');
 const DA_DANG = join(TU_VI, 'da-dang.txt');
 const GRAPH = `https://graph.facebook.com/${process.env.FB_GRAPH_VERSION || 'v27.0'}`;
-const GIO_DANG = [17, 10]; // giờ, phút Việt Nam: đăng bài cho ngày hôm sau
+const GIO_DANG = [13, 0]; // giờ, phút Việt Nam: đăng bài cho ngày hôm sau
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 
 // Ngày giờ Việt Nam (UTC+7) bất kể máy chạy ở đâu
@@ -98,7 +98,7 @@ async function main() {
     console.log(`✓ Chạy thử: đã tạo ${join(out, khoa(n))}.png và .txt (không đăng)`);
     return;
   }
-  if (!chon && !canDang()) { console.log('Chưa đến 17:10 hoặc đã đăng bài ngày mai.'); return; }
+  if (!chon && !canDang()) { console.log('Chưa đến 13:00 hoặc đã đăng bài ngày mai.'); return; }
   const id = await dangAnh(png, noiDung);
   await mkdir(TU_VI, { recursive: true });
   await appendFile(DA_DANG, `${khoa(n)}\n`);
