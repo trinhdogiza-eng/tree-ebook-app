@@ -1,0 +1,10 @@
+name = "cham-chinh-ta"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Chống bấm dồn và dò mã: mỗi địa chỉ mạng 6 lần mỗi phút
+[[ratelimits]]
+name = "GIOI_HAN"
+namespace_id = "2001"
+simple = { limit = 6, period = 60 }

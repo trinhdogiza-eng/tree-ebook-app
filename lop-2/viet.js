@@ -1,9 +1,10 @@
 // Hai phần viết ra vở: nghe viết chính tả (chụp ảnh, tự dò lỗi) và viết đoạn văn.
 import { BAI } from './nghe-viet.js';
 import { DE_VAN } from './tieng-viet.js';
+import { chamAnh, docMa, ghiMa, MAY_CHU, soChu } from './cham-anh.js';
 import { $, $$, bongHoa, dau, dongDs, hien, LOA, phat } from './khung.js';
 
-let anh = null; // địa chỉ tạm của ảnh bài viết; ảnh không rời khỏi máy
+let anh = null; // địa chỉ tạm của ảnh bài viết; ảnh chỉ rời máy khi bấm "Nhờ AI chấm"
 
 function dsNghe({ dl }) {
   const phu = (b) => { const k = dl.nghe[b.id]; return k ? `Lần trước sai ${k.sai.length}/${k.tong} chữ` : `${b.loi.split(' ').length} chữ`; };
@@ -36,14 +37,14 @@ export function ngheViet(kho, id) {
   function chupAnh() {
     khung(3, `<h2>Nghe lại cả bài để soát lỗi, rồi chụp ảnh bài viết</h2>${nutLoa('Nghe cả bài')}
       <label class="chinh chup">Chụp hoặc chọn ảnh<input type="file" accept="image/*" id="anh"></label><button type="button" class="phu" id="khong">Dò bài không cần ảnh</button>
-      <p class="rieng">Ảnh chỉ mở trên máy này, không gửi đi đâu.</p>`);
+      <p class="rieng">${MAY_CHU ? 'Ảnh ở trên máy này, chỉ gửi cho AI khi em bấm Nhờ AI chấm.' : 'Ảnh chỉ mở trên máy này, không gửi đi đâu.'}</p>`);
     $('#loa').addEventListener('click', () => doc(b.id, false));
     $('#anh').addEventListener('change', (e) => { const t = e.target.files[0]; if (!t) return; if (anh) URL.revokeObjectURL(anh); anh = URL.createObjectURL(t); doLoi(true); });
     $('#khong').addEventListener('click', () => doLoi(false));
   }
   function doLoi(coAnh) {
     const chu = b.loi.split(' '); const sai = new Set();
-    khung(4, `<h2>So bài viết với bài mẫu. Chữ nào em viết sai, chạm vào chữ đó</h2>
+    khung(4, `<h2>So bài viết với bài mẫu. Chữ nào em viết sai, chạm vào chữ đó</h2>${coAnh && MAY_CHU ? '<div class="ai" id="ai"></div>' : ''}
       <div class="do-bai${coAnh ? ' co-anh' : ''}">${coAnh ? '<div class="anh"><div class="cuon"><img alt="Ảnh bài viết của em"></div><button type="button" class="phu" id="phong">Phóng to</button></div>' : ''}
       <div class="mau"><h3>${b.ten}</h3><p>${chu.map((c, k) => `<button type="button" data-k="${k}" aria-pressed="false">${c}</button>`).join(' ')}</p></div></div>
       <p class="dem-loi" aria-live="polite">Chưa đánh dấu lỗi nào</p><button type="button" class="chinh" id="toi">Chấm xong</button>`);
@@ -51,8 +52,40 @@ export function ngheViet(kho, id) {
       const h = $('.anh img'); h.addEventListener('error', () => { $('.bao-loi').textContent = 'Máy không mở được ảnh này. Em chọn ảnh khác hoặc dò trên vở nhé.'; }); h.src = anh;
       $('#phong').addEventListener('click', (e) => { e.target.textContent = $('.anh').classList.toggle('to') ? 'Thu nhỏ' : 'Phóng to'; });
     }
-    $$('.mau button').forEach((x) => x.addEventListener('click', () => { const k = +x.dataset.k; if (!sai.delete(k)) sai.add(k); x.setAttribute('aria-pressed', sai.has(k)); $('.dem-loi').textContent = sai.size ? `Sai ${sai.size} chữ` : 'Chưa đánh dấu lỗi nào'; }));
+    const ve = () => { $$('.mau button').forEach((x) => x.setAttribute('aria-pressed', sai.has(+x.dataset.k))); $('.dem-loi').textContent = sai.size ? `Sai ${sai.size} chữ` : 'Chưa đánh dấu lỗi nào'; };
+    $$('.mau button').forEach((x) => x.addEventListener('click', () => { const k = +x.dataset.k; if (!sai.delete(k)) sai.add(k); ve(); }));
+    if (coAnh && MAY_CHU) nhoAi($('#ai'), chu, sai, ve);
     $('#toi').addEventListener('click', () => ketQua([...sai].sort((x, y) => x - y).map((k) => chu[k].replace(/[.,]/g, '')), chu.length));
+  }
+  // AI chỉ đánh dấu sẵn; bé và bố mẹ vẫn chạm để sửa trước khi bấm Chấm xong
+  function nhoAi(o, chu, sai, ve) {
+    const moi = (loi = '') => {
+      o.innerHTML = `${docMa() ? '' : '<form><label for="ma">Mã gia đình (bố mẹ nhập một lần)</label><input id="ma" type="password" autocomplete="off" required></form>'}
+        <button type="button" class="chinh" id="nho">Nhờ AI chấm</button><p class="rieng">Bấm nút này thì ảnh được gửi tới dịch vụ AI Claude để đọc chữ. Chỉ chụp trang vở, không để lộ mặt hay tên của em.</p><p class="bao-loi" role="alert"></p>`;
+      o.querySelector('.bao-loi').textContent = loi;
+      o.querySelector('form')?.addEventListener('submit', (e) => { e.preventDefault(); gui(); });
+      $('#nho').addEventListener('click', gui);
+    };
+    const gui = async () => {
+      const m = $('#ma');
+      if (m) { if (!m.value.trim()) { m.focus(); return; } ghiMa(m.value.trim()); }
+      o.innerHTML = '<p class="cho" role="status">AI đang đọc bài của em, chờ khoảng một phút nhé…</p>';
+      const kq = await chamAnh(anh, b.id);
+      if (!o.isConnected) return;
+      if (kq.loi) { moi(kq.loi); return; }
+      let ngo = 0; let loi = 0;
+      kq.chu.forEach((c, k) => {
+        const s = soChu(chu[k], c); if (s === 'dung') return;
+        const x = $(`.mau button[data-k="${k}"]`); const ghi = document.createElement('small');
+        ghi.textContent = c.viet ? `em viết: ${c.viet}` : s === 'sai' ? 'viết thiếu' : 'chưa rõ';
+        x.append(ghi);
+        if (s === 'sai') { sai.add(k); loi += 1; } else { x.classList.add('ngo'); ngo += 1; }
+      });
+      ve();
+      o.innerHTML = '<p class="xong-ai" role="status"></p>';
+      o.firstChild.textContent = `${loi ? `AI thấy ${loi} chữ sai, đã tô đỏ.` : 'AI không thấy chữ nào sai.'}${ngo ? ` Còn ${ngo} chữ viền vàng AI chưa chắc, em tự xem lại.` : ''} AI có thể nhầm: chữ nào chưa đúng, chạm vào để đổi.`;
+    };
+    moi();
   }
   function ketQua(sai, tong) {
     const h = sai.length <= 1 ? 3 : sai.length <= 4 ? 2 : 1;
