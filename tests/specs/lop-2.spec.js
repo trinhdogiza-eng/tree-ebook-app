@@ -135,3 +135,64 @@ test('nghe viết: đi hết 4 bước, có ảnh, chấm chữ sai và vào bá
   await expect(page.locator('.bc')).toContainText('Chữ sai: trồng, giàn');
   expect(errors).toEqual([]);
 });
+
+test('AI chấm ảnh: nhập mã, đánh dấu sẵn chữ sai và chữ chưa rõ, sai mã thì hỏi lại', async ({ page }) => {
+  const { BAI } = await import('../../lop-2/nghe-viet.js');
+  const mau = BAI.find((b) => b.id === 'vuon-cua-ba').loi.split(' ').map((c) => c.replace(/[.,]/g, ''));
+  const kTrong = mau.indexOf('trồng'); const kGian = mau.indexOf('giàn');
+  const errors = await serveApp(page);
+  const nguon = fs.readFileSync(path.join(ROOT, 'lop-2/cham-anh.js'), 'utf8').replace(/MAY_CHU = '[^']*'/, "MAY_CHU = 'https://cham.thu/'");
+  await page.route('**/lop-2/cham-anh.js', (r) => r.fulfill({ contentType: 'text/javascript', body: nguon }));
+  const gui = [];
+  await page.route('https://cham.thu/', (r) => {
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Ma' };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
+    gui.push({ ma: r.request().headers()['x-ma'], ...r.request().postDataJSON() });
+    if (gui.at(-1).ma !== 'dung-ma') return r.fulfill({ status: 401, headers: cors, json: { loi: 'ma' } });
+    const chu = mau.map((viet) => ({ viet, ro: true })); chu[kTrong].viet = '<b>chồng'; chu[kGian] = { viet: '', ro: false };
+    return r.fulfill({ headers: cors, json: { doc_duoc: true, chu } });
+  });
+  await page.goto('/lop-2/index.html#/nghe-viet/vuon-cua-ba');
+  await page.click('#toi'); for (let i = 0; i < 10; i++) await page.click('#toi');
+  await page.setInputFiles('#anh', path.join(ROOT, 'icons/icon-192.png'));
+  await page.fill('#ma', 'sai-ma'); await page.click('#nho');
+  await expect(page.locator('.ai .bao-loi')).toContainText('Mã gia đình chưa đúng');
+  await page.fill('#ma', 'dung-ma'); await page.click('#nho');
+  await expect(page.locator('.xong-ai')).toContainText('AI thấy 1 chữ sai');
+  expect(gui[1].bai).toBe('vuon-cua-ba'); expect(gui[1].anh.startsWith('/9j/')).toBe(true);
+  await expect(page.locator(`[data-k="${kTrong}"]`)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator(`[data-k="${kTrong}"] small`)).toHaveText('em viết: <b>chồng');
+  await expect(page.locator('.mau .ngo')).toHaveCount(1);
+  expect(await vuaManHinh(page)).toBeLessThanOrEqual(0);
+  await page.locator('.mau .ngo').click();
+  await expect(page.locator('.dem-loi')).toHaveText('Sai 2 chữ');
+  await page.click('#toi');
+  await expect(page.locator('.diem-do')).toHaveText('9/10');
+  await expect(page.locator('.chu-sai')).toHaveText('trồnggiàn');
+  expect(errors.filter((e) => !/401/.test(e))).toEqual([]);
+});
+
+test('AI chấm ảnh: so chữ và máy chủ chặn yêu cầu lạ', async () => {
+  const { soChu } = await import('../../lop-2/cham-anh.js');
+  const so = (a, viet, ro = true) => soChu(a, { viet, ro });
+  expect([so('trồng,', 'trồng'), so('hòa', 'hoà'), so('nghỉ', 'nghỉ'.normalize('NFD'))]).toEqual(['dung', 'dung', 'dung']);
+  expect([so('trồng', 'chồng'), so('nghỉ', 'nghĩ'), so('trồng', ''), so('lá', 'la')]).toEqual(['sai', 'sai', 'sai', 'sai']);
+  expect([so('Vườn', 'vườn'), so('trồng', 'chồng', false)]).toEqual(['ngo', 'ngo']);
+
+  const { xuLy } = await import('../../may-chu/cham-chinh-ta/src/cham.js');
+  let goi = []; let dap = { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ doc_duoc: true, chu: [{ so: 0, viet: 'x', ro: true }, { so: 999, viet: 'y', ro: true }] }) }] };
+  const client = { beta: { messages: { create: async (x) => { goi.push(x); if (dap instanceof Error) throw dap; return dap; } } } };
+  const chay = async ({ ma = 'bi-mat', nguon = 'https://app.dvt-treebook.com', than = { bai: 'vuon-cua-ba', anh: '/9j/AAAA' }, con = true, env = {} } = {}) => {
+    const r = await xuLy(new Request('https://x/', { method: 'POST', headers: { Origin: nguon, 'X-Ma': ma }, body: JSON.stringify(than) }), { MA_GIA_DINH: 'bi-mat', GIOI_HAN: { limit: async () => ({ success: con }) }, ...env }, client);
+    return [r.status, await r.json()];
+  };
+  expect((await chay({ ma: 'x' }))[0]).toBe(401); expect((await chay({ ma: '', env: { MA_GIA_DINH: '' } }))[0]).toBe(401);
+  expect((await chay({ nguon: 'https://la.com' }))[0]).toBe(403); expect((await chay({ con: false }))[0]).toBe(429);
+  expect((await chay({ than: { bai: 'khac', anh: '/9j/' } }))[0]).toBe(400); expect((await chay({ than: { bai: 'vuon-cua-ba', anh: 'iVBOR' } }))[0]).toBe(400);
+  expect((await chay({ than: { bai: 'vuon-cua-ba', anh: `/9j/${'A'.repeat(2e6)}` } }))[0]).toBe(413);
+  expect(goi).toHaveLength(0);
+  const [ma, kq] = await chay(); const { BAI } = await import('../../lop-2/nghe-viet.js');
+  expect(ma).toBe(200); expect(kq.chu).toHaveLength(BAI.find((b) => b.id === 'vuon-cua-ba').loi.split(' ').length);
+  expect(kq.chu.slice(0, 2)).toEqual([{ viet: 'x', ro: true }, { viet: '', ro: false }]);
+  for (const d of [{ stop_reason: 'refusal', content: [] }, { stop_reason: 'end_turn', content: [{ type: 'text', text: '{' }] }, Object.assign(new Error('x'), { status: 500 })]) { dap = d; expect((await chay())[0]).toBe(502); }
+});

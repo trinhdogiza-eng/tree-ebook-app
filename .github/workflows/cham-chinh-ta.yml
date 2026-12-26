@@ -1,0 +1,46 @@
+# Đưa máy chủ AI chấm ảnh chính tả (may-chu/cham-chinh-ta) lên Cloudflare. Chỉ chạy khi bấm tay: Actions → Máy chủ chấm chính tả → Run workflow.
+# Cần 4 secret (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  mã Cloudflare tạo từ mẫu "Edit Cloudflare Workers"
+#   CLOUDFLARE_ACCOUNT_ID mã tài khoản Cloudflare (Account ID)
+#   ANTHROPIC_API_KEY     khoá API Claude
+#   MA_GIA_DINH           mã tự đặt, nhập một lần trên máy của bé để được dùng AI
+name: Máy chủ chấm chính tả
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cham-chinh-ta
+
+jobs:
+  dua-len:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: may-chu/cham-chinh-ta
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Đưa lên kèm khoá
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MA_GIA_DINH: ${{ secrets.MA_GIA_DINH }}
+        run: |
+          for t in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID ANTHROPIC_API_KEY MA_GIA_DINH; do
+            [ -n "${!t}" ] || { echo "::error::Thiếu secret $t"; exit 1; }
+          done
+          [ "${#MA_GIA_DINH}" -ge 8 ] || { echo "::error::MA_GIA_DINH cần ít nhất 8 ký tự"; exit 1; }
+          trap 'rm -f "$RUNNER_TEMP/khoa.json"' EXIT
+          jq -n '{ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY, MA_GIA_DINH: env.MA_GIA_DINH}' > "$RUNNER_TEMP/khoa.json"
+          npx wrangler deploy --secrets-file "$RUNNER_TEMP/khoa.json"

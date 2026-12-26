@@ -233,6 +233,12 @@ input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--mon); flex
 .mau p { line-height: 2.2; }
 .mau button { border: 0; border-bottom: 2px dotted var(--vien); background: none; padding: 5px 4px; font-size: 23px; line-height: 1.4; border-radius: 6px; }
 .mau [aria-pressed=true] { background: var(--do-nhat); color: var(--do); border-bottom: 3px solid var(--do); }
+.mau small { display: block; font-size: 14px; line-height: 1.3; }
+.mau .ngo { background: var(--vang-nhat); border-bottom: 3px solid var(--vang); }
+.mau .ngo[aria-pressed=true] { background: var(--do-nhat); border-bottom-color: var(--do); }
+.ai { display: grid; gap: 8px; width: 100%; padding: 14px; background: #fff; border: 2px solid var(--mon); border-radius: var(--tron); }
+.ai label { font-weight: 700; }
+.ai input { width: 100%; min-height: 48px; padding: 6px 12px; border: 2px solid var(--vien); border-radius: 10px; background: #fff; }
 .dem-loi { font-weight: 700; }
 @media (min-width: 700px) { .co-anh { grid-template-columns: 1fr 1fr; } }
 .chu-sai { display: flex; flex-wrap: wrap; gap: 8px; }

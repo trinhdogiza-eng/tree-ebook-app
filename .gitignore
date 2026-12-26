@@ -3,3 +3,5 @@ tests/test-results/
 tests/playwright-report/
 tools/sea-g2p-wasm/target/
 facebook/tu-vi/thu/
+may-chu/*/node_modules/
+may-chu/*/.wrangler/
