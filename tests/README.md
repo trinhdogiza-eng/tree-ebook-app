@@ -20,6 +20,6 @@ npx playwright test -g "lật"      # chỉ chạy bài có chữ "lật"
 - Trước khi phát hành: `APP_BUILD` (js/app.js) trùng `CACHE` (sw.js), mọi tệp cần cho chế độ ngoại tuyến đều có.
 - Nhật ký lỗi ghi lại lỗi và xoá token, email.
 - Trang Tử vi & số đẹp (`tu-vi/`, kiểm thử `so-dep.spec.js`): âm lịch, can chi, mệnh, cung Bát trạch đúng các mốc đã biết; chấm điểm số điện thoại, biển số không lỗi.
-- Trang ôn tập lớp 2 (`lop-2/`, kiểm thử `lop-2.spec.js`): tính lại đáp án của hơn 20.000 câu tạo ngẫu nhiên, làm hết mọi mảng, báo cáo mảng yếu, nghe viết đủ tệp âm thanh.
+- Trang ôn tập lớp 2 (`lop-2/`, kiểm thử `lop-2.spec.js`): tính lại đáp án của hơn 20.000 câu tạo ngẫu nhiên, làm hết mọi mảng, báo cáo mảng yếu, nghe viết đủ tệp âm thanh, AI chấm ảnh (`may-chu/cham-chinh-ta`) với câu trả lời giả lập.
 
 GitHub Actions chạy bộ này cho mỗi PR (`.github/workflows/kiem-thu.yml`).

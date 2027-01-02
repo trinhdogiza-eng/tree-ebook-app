@@ -1,0 +1,7 @@
+{
+  "name": "cham-chinh-ta",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@anthropic-ai/sdk": "^1.25.0" },
+  "devDependencies": { "wrangler": "^4.177.0" }
+}
